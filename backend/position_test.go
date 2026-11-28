@@ -59,3 +59,38 @@ func TestPartialAndOverpayFunding(t *testing.T) {
 		t.Fatalf("instant total claimable=%s", p.Claimable(created))
 	}
 }
+
+func TestAddFundingRejectsDuplicateAndNonPositive(t *testing.T) {
+	created := time.Unix(1000, 0).UTC()
+	p := NewPosition("p", "USDC", 6, big.NewInt(10_000_000), PlanClassic8, created, 100, 0, "0xabc")
+	amt := big.NewInt(1_000_000)
+	if p.AddFunding("0xzero", "0xfrom", big.NewInt(0), 1, created) {
+		t.Fatal("accepted zero funding")
+	}
+	if p.AddFunding("0xneg", "0xfrom", big.NewInt(-1), 1, created) {
+		t.Fatal("accepted negative funding")
+	}
+	if !p.AddFunding("0xdup", "0xfrom", amt, 1, created) {
+		t.Fatal("rejected first funding")
+	}
+	if p.AddFunding("0xdup", "0xother", amt, 2, created.Add(time.Second)) {
+		t.Fatal("accepted duplicate funding")
+	}
+	if p.Principal != "1000000" || p.Status != StatusConfirmed {
+		t.Fatalf("principal=%s status=%s", p.Principal, p.Status)
+	}
+	if got := p.Claimable(created.Add(-time.Second)); got.Sign() != 0 {
+		t.Fatalf("claimable before accrual=%s", got)
+	}
+}
+
+func TestUnlockedAtExactBoundary(t *testing.T) {
+	created := time.Unix(1000, 0).UTC()
+	p := NewPosition("p", "USDC", 6, big.NewInt(1), PlanClassic8, created, 100, 0, "0xabc")
+	if p.Unlocked(p.UnlockAt.Add(-time.Nanosecond)) {
+		t.Fatal("unlocked before UnlockAt")
+	}
+	if !p.Unlocked(p.UnlockAt) {
+		t.Fatal("locked at UnlockAt")
+	}
+}
