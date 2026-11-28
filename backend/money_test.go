@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"math/big"
+	"strings"
+	"testing"
+)
 
 func TestParseFormatUnits(t *testing.T) {
 	cases := []struct {
@@ -43,5 +47,50 @@ func TestParseUnitsRejectsInvalidAmounts(t *testing.T) {
 	}
 	if FormatUnits(nil, 6) != "0.00" {
 		t.Fatalf("FormatUnits(nil)=%q", FormatUnits(nil, 6))
+	}
+}
+
+func TestParseUnitsEdges(t *testing.T) {
+	cases := []struct {
+		in       string
+		decimals uint8
+		want     string
+	}{
+		{"0", 6, "0"},
+		{"0.0", 6, "0"},
+		{"  0.50 ", 6, "500000"},
+		{".5", 6, "500000"},
+		{"1.", 6, "1000000"},
+		{"00.50", 6, "500000"},
+		{"$1,000", 6, ""},
+		{"-1", 6, ""},
+		{"+1", 6, ""},
+		{"1.2a", 6, ""},
+		{"1.2", 0, ""},
+		{"12", 0, "12"},
+	}
+	for _, tc := range cases {
+		got, err := ParseUnits(tc.in, tc.decimals)
+		if tc.want == "" {
+			if err == nil {
+				t.Fatalf("ParseUnits(%q) = %s, want error", tc.in, got)
+			}
+			continue
+		}
+		if err != nil || got.String() != tc.want {
+			t.Fatalf("ParseUnits(%q)=%v err=%v want %s", tc.in, got, err, tc.want)
+		}
+	}
+	huge := strings.Repeat("9", 40)
+	got, err := ParseUnits(huge, 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, ok := new(big.Int).SetString(huge+"000000", 10)
+	if !ok || got.Cmp(want) != 0 {
+		t.Fatalf("huge=%s", got)
+	}
+	if FormatUnits(got, 6) != huge+".00" {
+		t.Fatalf("format huge=%s", FormatUnits(got, 6))
 	}
 }
