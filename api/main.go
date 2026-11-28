@@ -38,20 +38,23 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("ok"))
 }
 
-func main() {
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
-	}
+func newMux() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/status", statusHandler)
 	mux.HandleFunc("/health", healthHandler)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("fred api\n"))
 	})
+	return mux
+}
 
+func main() {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
 	log.Printf("fred api listening on :%s", port)
-	if err := http.ListenAndServe(":"+port, mux); err != nil {
+	if err := http.ListenAndServe(":"+port, newMux()); err != nil {
 		log.Fatal(err)
 	}
 }

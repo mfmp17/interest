@@ -14,7 +14,7 @@ import (
 type App struct {
 	cfg      Config
 	store    *Store
-	chain    *ChainClient
+	chain    chainAPI
 	treasury *big.Int
 }
 
