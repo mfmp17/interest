@@ -149,8 +149,6 @@ func TestScanOnceSkipsClosedAndStopsOnChainErrors(t *testing.T) {
 }
 
 func TestScanOnceCreditsEveryLogSharingATransaction(t *testing.T) {
-	t.Skip("suspected bug (medium): AddFunding treats the tx hash as a unique deposit id. ScanOnce then keeps only the first Transfer log when one transaction emits two inbound transfers to the deposit address (two USDC legs, or USDC plus another 6-decimal stable). The second amount is dropped. On the supported-token path the loop continues without an admin alert, so the missing funds are also invisible. Behaviour not changed.")
-
 	fake := newFakeChain()
 	app := newTestApp(t, fake)
 	p := NewPosition("pos-multi", "USDC", 6, big.NewInt(10_000_000), PlanClassic8, time.Unix(1_000, 0).UTC(), 100, 7, testDep.Hex())
@@ -169,6 +167,54 @@ func TestScanOnceCreditsEveryLogSharingATransaction(t *testing.T) {
 	}
 	if !got.HasAlert("alternate_stable_accepted", common.HexToHash("0x77").Hex(), testUSDT.Hex()) {
 		t.Fatal("second stable in the same transaction raised no alert")
+	}
+
+	// Replaying both logs under the same tx hash must not credit them again.
+	fake.mu.Lock()
+	fake.latest = 110
+	fake.mu.Unlock()
+	fake.addTransfer(testDep, transfer(testUSDC, "0x77", 1_000_000, 105))
+	fake.addTransfer(testDep, transfer(testUSDT, "0x77", 2_000_000, 105))
+	if err := app.ScanOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got = mustPosition(t, app, "pos-multi")
+	if got.Principal != "3000000" || len(got.Fundings) != 2 || len(got.AdminAlerts) != 1 {
+		t.Fatalf("replay principal=%s fundings=%d alerts=%d", got.Principal, len(got.Fundings), len(got.AdminAlerts))
+	}
+
+	// Two legs of the same token are different logs and both count.
+	fake.mu.Lock()
+	fake.latest = 120
+	fake.mu.Unlock()
+	leg1 := transfer(testUSDC, "0x88", 4, 115)
+	leg1.LogIndex = 1
+	leg2 := transfer(testUSDC, "0x88", 5, 115)
+	leg2.LogIndex = 2
+	fake.addTransfer(testDep, leg1)
+	fake.addTransfer(testDep, leg2)
+	if err := app.ScanOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got = mustPosition(t, app, "pos-multi")
+	if got.Principal != "3000009" || len(got.Fundings) != 4 {
+		t.Fatalf("same-token legs principal=%s fundings=%d", got.Principal, len(got.Fundings))
+	}
+	fake.mu.Lock()
+	fake.latest = 130
+	fake.mu.Unlock()
+	again1 := transfer(testUSDC, "0x88", 4, 125)
+	again1.LogIndex = 1
+	again2 := transfer(testUSDC, "0x88", 5, 125)
+	again2.LogIndex = 2
+	fake.addTransfer(testDep, again1)
+	fake.addTransfer(testDep, again2)
+	if err := app.ScanOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got = mustPosition(t, app, "pos-multi")
+	if got.Principal != "3000009" || len(got.Fundings) != 4 {
+		t.Fatalf("same-token replay principal=%s fundings=%d", got.Principal, len(got.Fundings))
 	}
 }
 

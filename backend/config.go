@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/hex"
+	"fmt"
 	"os"
 	"strconv"
 
@@ -29,9 +30,14 @@ type Config struct {
 	Assets        map[string]AssetConfig
 }
 
-func LoadConfig() Config {
+func LoadConfig() (Config, error) {
 	// Mainnet defaults. For a short mainnet canary, set FRED_LOCK_SECONDS=365.
+	// Zero is rejected: classic accrual divides by the lock, and a zero lock
+	// is not a supported "no lock" mode (see accruedClassic for stored rows).
 	lock := envInt64("FRED_LOCK_SECONDS", 31536000) // 365 days
+	if lock <= 0 {
+		return Config{}, fmt.Errorf("FRED_LOCK_SECONDS must be greater than 0, got %d", lock)
+	}
 	cfg := Config{
 		Network:       env("FRED_NETWORK", "base-mainnet"),
 		RPCURL:        env("FRED_RPC_URL", "https://mainnet.base.org"),
@@ -55,7 +61,7 @@ func LoadConfig() Config {
 	}
 	cfg.TreasuryKey = os.Getenv("FRED_TREASURY_PRIVATE_KEY")
 	cfg.AdminToken = os.Getenv("FRED_ADMIN_TOKEN")
-	return cfg
+	return cfg, nil
 }
 
 func env(k, d string) string {

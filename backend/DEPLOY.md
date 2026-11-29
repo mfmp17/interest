@@ -33,6 +33,8 @@ FRED_LOCK_SECONDS=365
 
 Then switch back to `31536000` after the canary.
 
+`FRED_LOCK_SECONDS` must be greater than 0. The process refuses to start when it is `0` or negative, because classic interest divides by the lock length. A position already stored with a non-positive lock does not crash claim or status: classic interest on that position is 0 (principal unlocks immediately, since the stored duration is zero). That avoids minting the full 8% from a bad lock.
+
 ## Railway notes
 
 Deploy from this `backend/` directory so Railway sees the Dockerfile:

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"math/big"
+	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -257,31 +259,41 @@ func TestWithdrawRejectsBadTokenAndSendsZeroPrincipal(t *testing.T) {
 }
 
 func TestClaimAndWithdrawRejectMalformedRecipient(t *testing.T) {
-	t.Skip(`suspected bug (high): Claim and WithdrawPrincipal pass the recipient through common.HexToAddress and never call common.IsHexAddress. "not-an-address" becomes the zero address, and a truncated "0x1234" becomes a different unintended address. The payout is still sent, so the funds are burned or paid to the wrong account. Behaviour not changed.`)
-
 	fake := newFakeChain()
 	app := newTestApp(t, fake)
 	const token = "sekrit"
-	for i, to := range []string{"not-an-address", "0x1234"} {
-		id := "pos-bad-addr"
-		if i > 0 {
-			id = "pos-short-addr"
-		}
-		seedConfirmed(t, app, id, PlanInstant5, big.NewInt(1_000_000), token)
+	recipients := []struct{ id, to string }{
+		{"pos-bad-addr", "not-an-address"},
+		{"pos-short-addr", "0x1234"},
+		{"pos-zero-addr", "0x0000000000000000000000000000000000000000"},
+	}
+	for _, tc := range recipients {
+		seedConfirmed(t, app, tc.id, PlanInstant5, big.NewInt(1_000_000), token)
 		before := fake.sendCount()
-		_, claimErr := app.Claim(context.Background(), id, token, to)
-		_, withErr := app.WithdrawPrincipal(context.Background(), id, token, to)
-		if claimErr == nil || withErr == nil || fake.sendCount() != before {
-			t.Fatalf("recipient %q accepted: claimErr=%v withdrawErr=%v sends=%d (zero address is %s)", to, claimErr, withErr, fake.sendCount(), common.Address{}.Hex())
+		_, claimErr := app.Claim(context.Background(), tc.id, token, tc.to)
+		_, withErr := app.WithdrawPrincipal(context.Background(), tc.id, token, tc.to)
+		if claimErr == nil || withErr == nil || fake.sendCount() != before ||
+			!strings.Contains(claimErr.Error(), "invalid payout address") ||
+			!strings.Contains(withErr.Error(), "invalid payout address") {
+			t.Fatalf("recipient %q accepted: claimErr=%v withdrawErr=%v sends=%d (zero address is %s)", tc.to, claimErr, withErr, fake.sendCount(), common.Address{}.Hex())
 		}
+	}
+
+	h := (&Server{app: app}).routes()
+	rec := serve(h, http.MethodPost, "/v1/positions/pos-bad-addr/claim", `{"token":"`+token+`","to":"not-an-address"}`, nil)
+	if rec.Code != http.StatusBadRequest || fake.sendCount() != 0 {
+		t.Fatalf("claim status=%d body=%q sends=%d", rec.Code, rec.Body.String(), fake.sendCount())
+	}
+	rec = serve(h, http.MethodPost, "/v1/positions/pos-zero-addr/withdraw", `{"token":"`+token+`","to":"0x0000000000000000000000000000000000000000"}`, nil)
+	if rec.Code != http.StatusBadRequest || fake.sendCount() != 0 {
+		t.Fatalf("withdraw status=%d body=%q sends=%d", rec.Code, rec.Body.String(), fake.sendCount())
 	}
 }
 
 func TestConcurrentClaimsPayInterestOnce(t *testing.T) {
-	t.Skip(`suspected bug (high): Claim loads the position, sends the full claimable amount, then records InterestPaid. The store lock is not held across the send, and the Upsert error is discarded. Two overlapping claims with the same token both observe unpaid interest and both call sendFromTreasury, so the interest is paid twice while the books record a single payment. WithdrawPrincipal has the same check-then-send shape and can pay principal twice. Sequential replay is covered by TestClaimPaysAccruedInterestOnce and does not double-pay. Behaviour not changed.`)
-
+	const n = 8
 	fake := newFakeChain()
-	entered := make(chan struct{}, 2)
+	entered := make(chan struct{}, n)
 	release := make(chan struct{})
 	fake.beforeSend = func() {
 		entered <- struct{}{}
@@ -292,8 +304,8 @@ func TestConcurrentClaimsPayInterestOnce(t *testing.T) {
 	seedConfirmed(t, app, "pos-race", PlanInstant5, big.NewInt(1_000_000), token)
 
 	var wg sync.WaitGroup
-	errs := make([]error, 2)
-	for i := 0; i < 2; i++ {
+	errs := make([]error, n)
+	for i := 0; i < n; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -303,7 +315,7 @@ func TestConcurrentClaimsPayInterestOnce(t *testing.T) {
 	got := 0
 	deadline := time.After(2 * time.Second)
 collect:
-	for got < 2 {
+	for got < n {
 		select {
 		case <-entered:
 			got++
@@ -315,5 +327,71 @@ collect:
 	wg.Wait()
 	if got != 1 || fake.sendCount() != 1 {
 		t.Fatalf("overlapping claims entered send %d times and recorded %d sends (errs %v); want 1 and 1", got, fake.sendCount(), errs)
+	}
+	paid := 0
+	for _, err := range errs {
+		if err == nil {
+			paid++
+		}
+	}
+	if paid != 1 || fake.sends[0].amount.String() != "50000" || fake.sends[0].to != testTo {
+		t.Fatalf("successful claims=%d send=%+v errs=%v", paid, fake.sends[0], errs)
+	}
+	if stored, _ := app.store.Get("pos-race"); stored.InstantPaid != "0" {
+		t.Fatalf("instant balance=%s", stored.InstantPaid)
+	}
+}
+
+func TestConcurrentWithdrawsPayPrincipalOnce(t *testing.T) {
+	const n = 8
+	fake := newFakeChain()
+	entered := make(chan struct{}, n)
+	release := make(chan struct{})
+	fake.beforeSend = func() {
+		entered <- struct{}{}
+		<-release
+	}
+	app := newTestApp(t, fake)
+	const token = "sekrit"
+	principal := big.NewInt(1_000_000)
+	seedConfirmed(t, app, "pos-wd-race", PlanClassic8, principal, token)
+
+	var wg sync.WaitGroup
+	errs := make([]error, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			_, errs[i] = app.WithdrawPrincipal(context.Background(), "pos-wd-race", token, testTo.Hex())
+		}(i)
+	}
+	got := 0
+	deadline := time.After(2 * time.Second)
+collect:
+	for got < n {
+		select {
+		case <-entered:
+			got++
+		case <-deadline:
+			break collect
+		}
+	}
+	close(release)
+	wg.Wait()
+	if got != 1 || fake.sendCount() != 1 {
+		t.Fatalf("overlapping withdraws entered send %d times and recorded %d sends (errs %v); want 1 and 1", got, fake.sendCount(), errs)
+	}
+	paid := 0
+	for _, err := range errs {
+		if err == nil {
+			paid++
+		}
+	}
+	if paid != 1 || fake.sends[0].amount.Cmp(principal) != 0 || fake.sends[0].to != testTo {
+		t.Fatalf("successful withdraws=%d send=%+v errs=%v", paid, fake.sends[0], errs)
+	}
+	stored, _ := app.store.Get("pos-wd-race")
+	if !stored.PrincipalPaid || stored.Status != StatusClosed {
+		t.Fatalf("paid=%v status=%s", stored.PrincipalPaid, stored.Status)
 	}
 }

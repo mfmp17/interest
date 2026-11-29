@@ -75,12 +75,13 @@ func (cc *ChainClient) ERC20Balance(ctx context.Context, token, owner common.Add
 }
 
 type InboundTransfer struct {
-	TxHash common.Hash    `json:"tx_hash"`
-	Token  common.Address `json:"token"`
-	From   common.Address `json:"from"`
-	To     common.Address `json:"to"`
-	Amount *big.Int       `json:"amount"`
-	Block  uint64         `json:"block"`
+	TxHash   common.Hash    `json:"tx_hash"`
+	Token    common.Address `json:"token"`
+	From     common.Address `json:"from"`
+	To       common.Address `json:"to"`
+	Amount   *big.Int       `json:"amount"`
+	Block    uint64         `json:"block"`
+	LogIndex uint           `json:"log_index"`
 }
 
 func (cc *ChainClient) InboundTransfers(ctx context.Context, token, to common.Address, fromBlock uint64) ([]*InboundTransfer, error) {
@@ -181,5 +182,5 @@ func parseTransferLog(lg types.Log) *InboundTransfer {
 	from := common.BytesToAddress(lg.Topics[1].Bytes()[12:])
 	to := common.BytesToAddress(lg.Topics[2].Bytes()[12:])
 	amt := new(big.Int).SetBytes(lg.Data)
-	return &InboundTransfer{TxHash: lg.TxHash, Token: lg.Address, From: from, To: to, Amount: amt, Block: lg.BlockNumber}
+	return &InboundTransfer{TxHash: lg.TxHash, Token: lg.Address, From: from, To: to, Amount: amt, Block: lg.BlockNumber, LogIndex: lg.Index}
 }
