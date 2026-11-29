@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math/big"
+	"sync"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -16,6 +17,9 @@ type App struct {
 	store    *Store
 	chain    chainAPI
 	treasury *big.Int
+
+	posMu    sync.Mutex
+	posLocks map[string]*sync.Mutex
 }
 
 func NewApp(ctx context.Context, cfg Config) (*App, error) {
@@ -34,6 +38,24 @@ func (a *App) Close() {
 	if a.chain != nil {
 		a.chain.Close()
 	}
+}
+
+// lockPosition is the exclusion for one position's payout and deposit bookkeeping.
+// It is held across the treasury transfer so two claims or withdraws cannot both
+// observe the same unpaid balance and both send.
+func (a *App) lockPosition(id string) func() {
+	a.posMu.Lock()
+	if a.posLocks == nil {
+		a.posLocks = make(map[string]*sync.Mutex)
+	}
+	mu := a.posLocks[id]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		a.posLocks[id] = mu
+	}
+	a.posMu.Unlock()
+	mu.Lock()
+	return mu.Unlock
 }
 
 type CreateDepositResult struct {
@@ -87,52 +109,62 @@ func (a *App) ScanOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, p := range a.store.All() {
-		if p.Status == StatusClosed || p.PrincipalPaid {
-			continue
+	for _, snap := range a.store.All() {
+		if err := a.scanPosition(ctx, snap.ID, latest); err != nil {
+			return err
 		}
-		to := common.HexToAddress(p.DepositAddress)
-		fromBlock, toBlock, hasRange := ConfirmedScanRange(p, latest, a.cfg.Confirmations)
-		changed := false
-		if hasRange {
-			trs, err := a.chain.InboundTransfersAnyTokenRange(ctx, to, fromBlock, toBlock)
-			if err != nil {
-				return err
-			}
-			for _, tr := range trs {
-				asset, supported := a.assetByToken(tr.Token)
-				if supported && asset.Decimals == p.Decimals {
-					if p.AddFunding(tr.TxHash.Hex(), tr.From.Hex(), tr.Amount, tr.Block, time.Now().UTC()) {
-						changed = true
-						if asset.Symbol != p.Asset {
-							if p.AddAdminAlert(AdminAlert{Kind: "alternate_stable_accepted", TxHash: tr.TxHash.Hex(), From: tr.From.Hex(), To: tr.To.Hex(), Token: tr.Token.Hex(), Amount: tr.Amount.String(), Block: tr.Block, Message: "supported stable sent to deposit address and counted as principal"}) {
-								log.Printf("ADMIN_ALERT position=%s kind=alternate_stable_accepted token=%s amount=%s tx=%s from=%s", p.ID, tr.Token.Hex(), tr.Amount.String(), tr.TxHash.Hex(), tr.From.Hex())
-								changed = true
-							}
+	}
+	return nil
+}
+
+func (a *App) scanPosition(ctx context.Context, id string, latest uint64) error {
+	unlock := a.lockPosition(id)
+	defer unlock()
+	p, ok := a.store.Get(id)
+	if !ok || p.Status == StatusClosed || p.PrincipalPaid {
+		return nil
+	}
+	to := common.HexToAddress(p.DepositAddress)
+	fromBlock, toBlock, hasRange := ConfirmedScanRange(p, latest, a.cfg.Confirmations)
+	changed := false
+	if hasRange {
+		trs, err := a.chain.InboundTransfersAnyTokenRange(ctx, to, fromBlock, toBlock)
+		if err != nil {
+			return err
+		}
+		for _, tr := range trs {
+			asset, supported := a.assetByToken(tr.Token)
+			if supported && asset.Decimals == p.Decimals {
+				if p.AddFundingLog(tr.TxHash.Hex(), tr.Token.Hex(), tr.LogIndex, tr.From.Hex(), tr.Amount, tr.Block, time.Now().UTC()) {
+					changed = true
+					if asset.Symbol != p.Asset {
+						if p.AddAdminAlert(AdminAlert{Kind: "alternate_stable_accepted", TxHash: tr.TxHash.Hex(), From: tr.From.Hex(), To: tr.To.Hex(), Token: tr.Token.Hex(), Amount: tr.Amount.String(), Block: tr.Block, Message: "supported stable sent to deposit address and counted as principal"}) {
+							log.Printf("ADMIN_ALERT position=%s kind=alternate_stable_accepted token=%s amount=%s tx=%s from=%s", p.ID, tr.Token.Hex(), tr.Amount.String(), tr.TxHash.Hex(), tr.From.Hex())
+							changed = true
 						}
 					}
-					continue
 				}
-				kind := "unsupported_token"
-				msg := "unsupported ERC-20 sent to deposit address; admin recovery may be needed"
-				if supported && asset.Decimals != p.Decimals {
-					kind = "unsupported_token_decimals"
-					msg = "supported token sent but decimals do not match this position; admin review needed"
-				}
-				if p.AddAdminAlert(AdminAlert{Kind: kind, TxHash: tr.TxHash.Hex(), From: tr.From.Hex(), To: tr.To.Hex(), Token: tr.Token.Hex(), Amount: tr.Amount.String(), Block: tr.Block, Message: msg}) {
-					log.Printf("ADMIN_ALERT position=%s kind=%s token=%s amount=%s tx=%s from=%s", p.ID, kind, tr.Token.Hex(), tr.Amount.String(), tr.TxHash.Hex(), tr.From.Hex())
-					changed = true
-				}
+				continue
 			}
-			MarkScanComplete(p, toBlock, time.Now())
-			changed = true
+			kind := "unsupported_token"
+			msg := "unsupported ERC-20 sent to deposit address; admin recovery may be needed"
+			if supported && asset.Decimals != p.Decimals {
+				kind = "unsupported_token_decimals"
+				msg = "supported token sent but decimals do not match this position; admin review needed"
+			}
+			if p.AddAdminAlert(AdminAlert{Kind: kind, TxHash: tr.TxHash.Hex(), From: tr.From.Hex(), To: tr.To.Hex(), Token: tr.Token.Hex(), Amount: tr.Amount.String(), Block: tr.Block, Message: msg}) {
+				log.Printf("ADMIN_ALERT position=%s kind=%s token=%s amount=%s tx=%s from=%s", p.ID, kind, tr.Token.Hex(), tr.Amount.String(), tr.TxHash.Hex(), tr.From.Hex())
+				changed = true
+			}
 		}
-		if changed {
-			_ = a.store.Upsert(p)
-		}
-		if p.Status == StatusConfirmed {
-			_ = a.TrySweep(ctx, p)
-		}
+		MarkScanComplete(p, toBlock, time.Now())
+		changed = true
+	}
+	if changed {
+		_ = a.store.Upsert(p)
+	}
+	if p.Status == StatusConfirmed {
+		_ = a.TrySweep(ctx, p)
 	}
 	return nil
 }

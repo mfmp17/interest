@@ -11,8 +11,10 @@ import (
 
 func main() {
 	ctx := context.Background()
-	cfg := LoadConfig()
-	var err error
+	cfg, err := LoadConfig()
+	if err != nil {
+		log.Fatal(err)
+	}
 	cfg, err = EnsureDevSecrets(cfg)
 	if err != nil {
 		log.Fatal(err)

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/big"
 	"time"
 
@@ -16,6 +17,8 @@ type TxResult struct {
 }
 
 func (a *App) Claim(ctx context.Context, id, token, to string) (*TxResult, error) {
+	unlock := a.lockPosition(id)
+	defer unlock()
 	p, ok := a.store.Get(id)
 	if !ok {
 		return nil, errors.New("position not found")
@@ -30,8 +33,12 @@ func (a *App) Claim(ctx context.Context, id, token, to string) (*TxResult, error
 	if amt.Sign() <= 0 {
 		return nil, errors.New("nothing claimable")
 	}
+	dest, err := parsePayoutAddress(to)
+	if err != nil {
+		return nil, err
+	}
 	asset := a.cfg.Assets[p.Asset]
-	hash, err := a.sendFromTreasury(ctx, asset.Address, common.HexToAddress(to), amt)
+	hash, err := a.sendFromTreasury(ctx, asset.Address, dest, amt)
 	if err != nil {
 		return nil, err
 	}
@@ -40,11 +47,15 @@ func (a *App) Claim(ctx context.Context, id, token, to string) (*TxResult, error
 	} else {
 		p.InstantPaid = "0"
 	}
-	_ = a.store.Upsert(p)
+	if err := a.store.Upsert(p); err != nil {
+		return nil, fmt.Errorf("payout sent in %s but not recorded: %w", hash.Hex(), err)
+	}
 	return &TxResult{TxHash: hash.Hex(), Amount: amt.String(), Asset: p.Asset}, nil
 }
 
 func (a *App) WithdrawPrincipal(ctx context.Context, id, token, to string) (*TxResult, error) {
+	unlock := a.lockPosition(id)
+	defer unlock()
 	p, ok := a.store.Get(id)
 	if !ok {
 		return nil, errors.New("position not found")
@@ -61,16 +72,35 @@ func (a *App) WithdrawPrincipal(ctx context.Context, id, token, to string) (*TxR
 	if p.PrincipalPaid {
 		return nil, errors.New("principal already paid")
 	}
+	dest, err := parsePayoutAddress(to)
+	if err != nil {
+		return nil, err
+	}
 	asset := a.cfg.Assets[p.Asset]
 	amt := p.principalInt()
-	hash, err := a.sendFromTreasury(ctx, asset.Address, common.HexToAddress(to), amt)
+	hash, err := a.sendFromTreasury(ctx, asset.Address, dest, amt)
 	if err != nil {
 		return nil, err
 	}
 	p.PrincipalPaid = true
 	p.Status = StatusClosed
-	_ = a.store.Upsert(p)
+	if err := a.store.Upsert(p); err != nil {
+		return nil, fmt.Errorf("payout sent in %s but not recorded: %w", hash.Hex(), err)
+	}
 	return &TxResult{TxHash: hash.Hex(), Amount: amt.String(), Asset: p.Asset}, nil
+}
+
+// parsePayoutAddress accepts a 20-byte hex address and rejects the zero address.
+// EIP-55 checksums are not required: the rest of this process accepts any-case hex.
+func parsePayoutAddress(to string) (common.Address, error) {
+	if !common.IsHexAddress(to) {
+		return common.Address{}, errors.New("invalid payout address")
+	}
+	addr := common.HexToAddress(to)
+	if addr == (common.Address{}) {
+		return common.Address{}, errors.New("invalid payout address")
+	}
+	return addr, nil
 }
 
 func (a *App) sendFromTreasury(ctx context.Context, token, to common.Address, amount *big.Int) (common.Hash, error) {

@@ -13,7 +13,10 @@ func TestLiveBaseMainnetRead(t *testing.T) {
 	if os.Getenv("LIVE_CHAIN") == "" {
 		t.Skip("set LIVE_CHAIN=1")
 	}
-	cfg := LoadConfig()
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	cc, err := NewChainClient(ctx, cfg.RPCURL, cfg.ChainID)

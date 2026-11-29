@@ -143,8 +143,6 @@ func TestClaimableEdges(t *testing.T) {
 }
 
 func TestClassicAccrualMatchesSingleDivision(t *testing.T) {
-	t.Skip("suspected bug (low): classic accrual divides twice, floor(floor(amount*8/100)*elapsed/lock). A single division floor(amount*8*elapsed/(100*lock)) is the exact pro-rata. For amount 99, lock 100, elapsed 99 the two-step result is 6 and the exact result is 7, so the position is underpaid by 1 base unit (0.000001 of a 6-decimal stable). The gap is at most one base unit. Evenly divisible cases already match and stay as they are. Behaviour not changed.")
-
 	start := time.Unix(1_000_000, 0).UTC()
 	amount := big.NewInt(99)
 	p := NewPosition("p", "USDC", 6, amount, PlanClassic8, start, 100, 0, "0x1")
@@ -157,8 +155,6 @@ func TestClassicAccrualMatchesSingleDivision(t *testing.T) {
 }
 
 func TestClaimableZeroLockDoesNotPanic(t *testing.T) {
-	t.Skip("suspected bug (low): accruedClassic divides by LockSeconds with big.Int, which panics on zero. FRED_LOCK_SECONDS=0 is accepted by envInt64 and CreateDeposit will store that lock. Claimable then panics, and status, claim, and liability totals all call it, so one classic position takes those handlers down (net/http turns the panic into a 500). Instant accrual does not divide. Behaviour not changed.")
-
 	start := time.Unix(1_000_000, 0).UTC()
 	p := NewPosition("p", "USDC", 6, big.NewInt(1_000_000), PlanClassic8, start, 0, 0, "0x1")
 	p.AddFunding("0x1", "0x2", big.NewInt(1_000_000), 1, start)

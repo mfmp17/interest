@@ -2,6 +2,7 @@ package main
 
 import (
 	"math/big"
+	"strings"
 	"time"
 )
 
@@ -22,6 +23,8 @@ const (
 
 type Funding struct {
 	TxHash      string    `json:"tx_hash"`
+	Token       string    `json:"token,omitempty"`
+	LogIndex    uint      `json:"log_index,omitempty"`
 	From        string    `json:"from"`
 	Amount      string    `json:"amount"`
 	Block       uint64    `json:"block"`
@@ -130,8 +133,21 @@ func pct(v *big.Int, percent int64) *big.Int {
 }
 
 func (p *Position) HasFunding(tx string) bool {
+	return p.hasFunding(tx, "", 0)
+}
+
+// hasFunding reports whether this transfer was already credited.
+// A row with an empty token (legacy bookkeeping, or AddFunding) matches the
+// whole transaction. A row written by AddFundingLog matches one log: tx, token, index.
+func (p *Position) hasFunding(tx, token string, logIndex uint) bool {
 	for _, f := range p.Fundings {
-		if f.TxHash == tx {
+		if f.TxHash != tx {
+			continue
+		}
+		if f.Token == "" || token == "" {
+			return true
+		}
+		if strings.EqualFold(f.Token, token) && f.LogIndex == logIndex {
 			return true
 		}
 	}
@@ -159,11 +175,15 @@ func (p *Position) AddAdminAlert(alert AdminAlert) bool {
 }
 
 func (p *Position) AddFunding(tx, from string, amount *big.Int, block uint64, at time.Time) bool {
-	if amount == nil || amount.Sign() <= 0 || p.HasFunding(tx) {
+	return p.AddFundingLog(tx, "", 0, from, amount, block, at)
+}
+
+func (p *Position) AddFundingLog(tx, token string, logIndex uint, from string, amount *big.Int, block uint64, at time.Time) bool {
+	if amount == nil || amount.Sign() <= 0 || p.hasFunding(tx, token, logIndex) {
 		return false
 	}
 	at = at.UTC()
-	p.Fundings = append(p.Fundings, Funding{TxHash: tx, From: from, Amount: amount.String(), Block: block, ConfirmedAt: at})
+	p.Fundings = append(p.Fundings, Funding{TxHash: tx, Token: token, LogIndex: logIndex, From: from, Amount: amount.String(), Block: block, ConfirmedAt: at})
 	p.Principal = new(big.Int).Add(p.principalInt(), amount).String()
 	if p.DepositorAddress == "" {
 		p.DepositorAddress = from
@@ -223,16 +243,31 @@ func (p *Position) Claimable(now time.Time) *big.Int {
 }
 
 func accruedClassic(amount *big.Int, start, now time.Time, lockSeconds int64) *big.Int {
+	// A non-positive lock is rejected at startup. A position already stored
+	// with one accrues nothing: dividing by zero used to panic, and paying
+	// the full 8% would mint interest the config never authorized.
+	if lockSeconds <= 0 || amount == nil || amount.Sign() <= 0 {
+		return big.NewInt(0)
+	}
 	elapsed := now.Sub(start.UTC()).Seconds()
 	if elapsed < 0 {
 		elapsed = 0
 	}
-	if elapsed > float64(lockSeconds) {
-		elapsed = float64(lockSeconds)
+	// floor(amount * 8 * elapsed / (100 * lock)). One division is the exact
+	// pro-rata; flooring the 8% first can drop a base unit on odd amounts.
+	var secs int64
+	if elapsed >= float64(lockSeconds) {
+		secs = lockSeconds
+	} else {
+		secs = int64(elapsed)
 	}
-	max := pct(amount, 8)
-	accrued := new(big.Int).Mul(max, big.NewInt(int64(elapsed)))
-	return accrued.Div(accrued, big.NewInt(lockSeconds))
+	if secs <= 0 {
+		return big.NewInt(0)
+	}
+	num := new(big.Int).Mul(amount, big.NewInt(8))
+	num.Mul(num, big.NewInt(secs))
+	den := new(big.Int).Mul(big.NewInt(100), big.NewInt(lockSeconds))
+	return num.Div(num, den)
 }
 
 func (p *Position) Unlocked(now time.Time) bool { return !now.UTC().Before(p.UnlockAt) }

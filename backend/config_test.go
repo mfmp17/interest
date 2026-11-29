@@ -1,9 +1,15 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDefaultConfigIsBaseMainnetUSDCOnly(t *testing.T) {
-	cfg := LoadConfig()
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if cfg.Network != "base-mainnet" {
 		t.Fatalf("network=%s", cfg.Network)
 	}
@@ -25,5 +31,17 @@ func TestDefaultConfigIsBaseMainnetUSDCOnly(t *testing.T) {
 	}
 	if cfg.Assets["USDT"].Address.Hex() != "0x0000000000000000000000000000000000000000" {
 		t.Fatal("USDT should remain disabled until contract is verified")
+	}
+}
+
+func TestLockSecondsZeroOrNegativeRejected(t *testing.T) {
+	for _, v := range []string{"0", "-1"} {
+		t.Run(v, func(t *testing.T) {
+			t.Setenv("FRED_LOCK_SECONDS", v)
+			_, err := LoadConfig()
+			if err == nil || !strings.Contains(err.Error(), "FRED_LOCK_SECONDS") {
+				t.Fatalf("err=%v", err)
+			}
+		})
 	}
 }

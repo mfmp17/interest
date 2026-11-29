@@ -79,8 +79,39 @@ func TestAddFundingRejectsDuplicateAndNonPositive(t *testing.T) {
 	if p.Principal != "1000000" || p.Status != StatusConfirmed {
 		t.Fatalf("principal=%s status=%s", p.Principal, p.Status)
 	}
+	// A legacy row (no token) still consumes the whole transaction on rescan.
+	if p.AddFundingLog("0xdup", "0xtoken", 1, "0xfrom", amt, 3, created) {
+		t.Fatal("legacy funding did not suppress a second log in that transaction")
+	}
+	if p.Principal != "1000000" {
+		t.Fatalf("principal after legacy rescan=%s", p.Principal)
+	}
 	if got := p.Claimable(created.Add(-time.Second)); got.Sign() != 0 {
 		t.Fatalf("claimable before accrual=%s", got)
+	}
+}
+
+func TestAddFundingLogCreditsEachLogOnce(t *testing.T) {
+	created := time.Unix(1000, 0).UTC()
+	p := NewPosition("p", "USDC", 6, big.NewInt(10_000_000), PlanClassic8, created, 100, 0, "0xabc")
+	amt := big.NewInt(1_000_000)
+	if !p.AddFundingLog("0x77", "0xusdc", 0, "0xfrom", amt, 1, created) {
+		t.Fatal("rejected first log")
+	}
+	if !p.AddFundingLog("0x77", "0xusdt", 0, "0xfrom", big.NewInt(2_000_000), 1, created) {
+		t.Fatal("rejected second token in the same transaction")
+	}
+	if !p.AddFundingLog("0x88", "0xusdc", 1, "0xfrom", big.NewInt(4), 2, created) || !p.AddFundingLog("0x88", "0xusdc", 2, "0xfrom", big.NewInt(5), 2, created) {
+		t.Fatal("rejected same-token legs")
+	}
+	if p.AddFundingLog("0x77", "0xusdc", 0, "0xfrom", amt, 3, created.Add(time.Second)) {
+		t.Fatal("replayed log was credited again")
+	}
+	if p.AddFundingLog("0x88", "0xusdc", 2, "0xfrom", big.NewInt(5), 4, created) {
+		t.Fatal("replayed same-token leg was credited again")
+	}
+	if p.Principal != "3000009" {
+		t.Fatalf("principal=%s", p.Principal)
 	}
 }
 
