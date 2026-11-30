@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,7 +137,7 @@ func backendDeposit() {
 	}
 
 	var out createDepositResp
-	err := apiJSON("POST", "/v1/deposits", map[string]string{"amount": amt, "asset": "USDC", "plan": plan}, &out)
+	err := apiJSON("POST", "/v1/deposits", map[string]string{"amount": amt, "asset": "USDC", "plan": plan}, &out, nil)
 	if err != nil {
 		fmt.Printf("\n%s✗ backend deposit failed:%s %v\n", "\033[31m", reset, err)
 		fmt.Printf("%s  If testing locally, run: INTEREST_API=http://localhost:8090 fred.cash deposit%s\n\n", dim, reset)
@@ -227,7 +228,7 @@ func backendClaim() {
 		return
 	}
 	var out txResp
-	if err := apiJSON("POST", "/v1/positions/"+r.ID+"/claim", map[string]string{"token": r.Token, "to": to}, &out); err != nil {
+	if err := apiJSON("POST", "/v1/positions/"+url.PathEscape(r.ID)+"/claim", map[string]string{"token": r.Token, "to": to}, &out, nil); err != nil {
 		fmt.Printf("\n%s✗ claim failed:%s %v\n\n", "\033[31m", reset, err)
 		os.Exit(1)
 	}
@@ -254,21 +255,21 @@ func backendWithdraw() {
 	}
 	if pos.Position.Plan == planInstant && pos.Claimable != "0" {
 		var out txResp
-		if err := apiJSON("POST", "/v1/positions/"+r.ID+"/claim", map[string]string{"token": r.Token, "to": to}, &out); err != nil {
+		if err := apiJSON("POST", "/v1/positions/"+url.PathEscape(r.ID)+"/claim", map[string]string{"token": r.Token, "to": to}, &out, nil); err != nil {
 			fmt.Printf("\n%s✗ instant payout failed:%s %v\n", "\033[31m", reset, err)
 		} else {
 			fmt.Printf("\n  %s✓ Instant payout sent%s tx: %s\n", green, reset, out.TxHash)
 		}
 	}
 	var out txResp
-	if err := apiJSON("POST", "/v1/positions/"+r.ID+"/withdraw", map[string]string{"token": r.Token, "to": to}, &out); err != nil {
+	if err := apiJSON("POST", "/v1/positions/"+url.PathEscape(r.ID)+"/withdraw", map[string]string{"token": r.Token, "to": to}, &out, nil); err != nil {
 		fmt.Printf("\n  Principal not withdrawn: %v\n\n", err)
 		return
 	}
 	fmt.Printf("\n  %s✓ Principal withdrawn%s tx: %s\n\n", green, reset, out.TxHash)
 }
 
-func apiJSON(method, path string, in any, out any) error {
+func apiJSON(method, path string, in any, out any, headers map[string]string) error {
 	var body io.Reader
 	if in != nil {
 		b, _ := json.Marshal(in)
@@ -280,6 +281,9 @@ func apiJSON(method, path string, in any, out any) error {
 	}
 	if in != nil {
 		req.Header.Set("content-type", "application/json")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 	if err != nil {
@@ -298,7 +302,7 @@ func apiJSON(method, path string, in any, out any) error {
 
 func fetchPosition(r receipt) (*positionResp, error) {
 	var out positionResp
-	err := apiJSON("GET", "/v1/positions/"+r.ID+"?token="+r.Token, nil, &out)
+	err := apiJSON("GET", "/v1/positions/"+url.PathEscape(r.ID), nil, &out, map[string]string{"X-Claim-Token": r.Token})
 	return &out, err
 }
 

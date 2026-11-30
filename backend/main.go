@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"time"
 )
@@ -54,5 +53,5 @@ func main() {
 	s := &Server{app: app}
 	addr := ":" + cfg.Port
 	log.Printf("listening on %s", addr)
-	log.Fatal(http.ListenAndServe(addr, s.routes()))
+	log.Fatal(newHTTPServer(addr, s.routes()).ListenAndServe())
 }

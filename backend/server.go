@@ -23,6 +23,34 @@ func (s *Server) routes() http.Handler {
 	return cors(mux)
 }
 
+const maxRequestBody = 64 << 10
+
+func newHTTPServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+}
+
+func readJSON(r *http.Request, dst any) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, maxRequestBody)
+	return json.NewDecoder(r.Body).Decode(dst)
+}
+
+func claimTokenFromRequest(r *http.Request) string {
+	if token := strings.TrimSpace(r.Header.Get("X-Claim-Token")); token != "" {
+		return token
+	}
+	const bearer = "Bearer "
+	if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, bearer) {
+		return strings.TrimSpace(auth[len(bearer):])
+	}
+	return r.URL.Query().Get("token")
+}
+
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	asset := s.app.cfg.Assets["USDC"]
 	ethBal, ethErr := s.app.chain.NativeBalance(r.Context(), s.app.cfg.TreasuryAddr)
@@ -97,7 +125,7 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req createDepositReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := readJSON(r, &req); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
@@ -106,6 +134,7 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, res)
 }
 
@@ -140,11 +169,11 @@ func (s *Server) getPosition(w http.ResponseWriter, r *http.Request, id string) 
 		http.NotFound(w, r)
 		return
 	}
-	if !CheckToken(p.ClaimTokenHash, r.URL.Query().Get("token")) {
+	if !CheckToken(p.ClaimTokenHash, claimTokenFromRequest(r)) {
 		http.Error(w, "bad claim token", 403)
 		return
 	}
-	_ = s.app.ScanOnce(r.Context())
+	_ = s.app.ScanPosition(r.Context(), id)
 	p, _ = s.app.store.Get(id)
 	asset := s.app.cfg.Assets[p.Asset]
 	balance, err := s.app.chain.ERC20Balance(r.Context(), asset.Address, common.HexToAddress(p.DepositAddress))
@@ -158,7 +187,7 @@ type payoutReq struct{ Token, To string }
 
 func (s *Server) claim(w http.ResponseWriter, r *http.Request, id string) {
 	var req payoutReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := readJSON(r, &req); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
@@ -172,7 +201,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request, id string) {
 
 func (s *Server) withdraw(w http.ResponseWriter, r *http.Request, id string) {
 	var req payoutReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := readJSON(r, &req); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}

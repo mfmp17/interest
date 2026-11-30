@@ -123,6 +123,9 @@ func (f *fakeChain) addTransfer(to common.Address, tr *InboundTransfer) {
 }
 
 func (f *fakeChain) SendETH(context.Context, *ecdsa.PrivateKey, common.Address, *big.Int) (common.Hash, error) {
+	if f.beforeSend != nil {
+		f.beforeSend()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ethSends++
