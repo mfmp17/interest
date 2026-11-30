@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -54,12 +55,23 @@ func LoadConfig() (Config, error) {
 			"OUSD": {Symbol: "OUSD", Address: common.HexToAddress(env("FRED_OUSD_ADDRESS", "0x0000000000000000000000000000000000000000")), Decimals: 18},
 		},
 	}
-	if hexSeed := os.Getenv("FRED_MASTER_SEED_HEX"); hexSeed != "" {
-		if b, err := hex.DecodeString(hexSeed); err == nil {
-			cfg.MasterSeed = b
+	if hexSeed := strings.TrimSpace(os.Getenv("FRED_MASTER_SEED_HEX")); hexSeed != "" {
+		hexSeed = strings.TrimPrefix(strings.TrimPrefix(hexSeed, "0x"), "0X")
+		b, err := hex.DecodeString(hexSeed)
+		if err != nil {
+			return Config{}, fmt.Errorf("FRED_MASTER_SEED_HEX: %w", err)
+		}
+		if len(b) < 32 {
+			return Config{}, fmt.Errorf("FRED_MASTER_SEED_HEX must be at least 32 bytes, got %d", len(b))
+		}
+		cfg.MasterSeed = b
+	}
+	cfg.TreasuryKey = strings.TrimSpace(os.Getenv("FRED_TREASURY_PRIVATE_KEY"))
+	if cfg.TreasuryKey != "" {
+		if _, err := PrivateKeyFromHex(cfg.TreasuryKey); err != nil {
+			return Config{}, fmt.Errorf("FRED_TREASURY_PRIVATE_KEY: %w", err)
 		}
 	}
-	cfg.TreasuryKey = os.Getenv("FRED_TREASURY_PRIVATE_KEY")
 	cfg.AdminToken = os.Getenv("FRED_ADMIN_TOKEN")
 	return cfg, nil
 }

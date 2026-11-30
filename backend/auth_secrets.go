@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -26,7 +27,13 @@ func HashToken(token string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func CheckToken(hash, token string) bool { return HashToken(token) == hash }
+func CheckToken(hash, token string) bool {
+	return secretEqual(HashToken(token), hash)
+}
+
+func secretEqual(a, b string) bool {
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
 
 func EnsureDevSecrets(cfg Config) (Config, error) {
 	dir := filepath.Join(os.Getenv("HOME"), ".fred", cfg.Network)

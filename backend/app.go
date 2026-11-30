@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"log"
 	"math/big"
 	"sync"
@@ -18,9 +19,19 @@ type App struct {
 	chain    chainAPI
 	treasury *big.Int
 
-	posMu    sync.Mutex
-	posLocks map[string]*sync.Mutex
+	// treasurySendMu covers every transaction signed by the treasury key.
+	// PendingNonceAt and SendTransaction have to be one critical section:
+	// two positions can claim at once, and a shared nonce lets one
+	// submission replace the other after both were recorded as paid.
+	treasurySendMu sync.Mutex
+
+	// posStripes is a fixed set of locks. A map keyed by the caller's id
+	// would grow forever: claim and withdraw lock before they know the id
+	// exists, and those routes are unauthenticated.
+	posStripes [positionLockStripes]sync.Mutex
 }
+
+const positionLockStripes = 256
 
 func NewApp(ctx context.Context, cfg Config) (*App, error) {
 	st, err := OpenStore(cfg.StatePath)
@@ -42,20 +53,24 @@ func (a *App) Close() {
 
 // lockPosition is the exclusion for one position's payout and deposit bookkeeping.
 // It is held across the treasury transfer so two claims or withdraws cannot both
-// observe the same unpaid balance and both send.
+// observe the same unpaid balance and both send. Distinct ids share a stripe when
+// their hashes collide; that only adds waiting, it does not drop the exclusion.
 func (a *App) lockPosition(id string) func() {
-	a.posMu.Lock()
-	if a.posLocks == nil {
-		a.posLocks = make(map[string]*sync.Mutex)
-	}
-	mu := a.posLocks[id]
-	if mu == nil {
-		mu = &sync.Mutex{}
-		a.posLocks[id] = mu
-	}
-	a.posMu.Unlock()
+	mu := &a.posStripes[positionStripe(id)]
 	mu.Lock()
 	return mu.Unlock
+}
+
+func positionStripe(id string) uint32 {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(id))
+	return h.Sum32() % positionLockStripes
+}
+
+func (a *App) withTreasurySend(fn func() (common.Hash, error)) (common.Hash, error) {
+	a.treasurySendMu.Lock()
+	defer a.treasurySendMu.Unlock()
+	return fn()
 }
 
 type CreateDepositResult struct {
@@ -86,8 +101,14 @@ func (a *App) CreateDeposit(ctx context.Context, amountStr, assetSymbol string, 
 	if err != nil {
 		return nil, err
 	}
-	id, _ := NewToken(12)
-	claim, _ := NewToken(24)
+	id, err := NewToken(12)
+	if err != nil {
+		return nil, err
+	}
+	claim, err := NewToken(24)
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC()
 	p := NewPosition(id, asset.Symbol, asset.Decimals, amount, plan, now, a.cfg.LockSeconds, idx, wallet.Address.Hex())
 	p.ClaimTokenHash = HashToken(claim)
@@ -115,6 +136,16 @@ func (a *App) ScanOnce(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// ScanPosition refreshes one position. Balance checks use this instead of
+// ScanOnce so a single client cannot walk every open position's chain reads.
+func (a *App) ScanPosition(ctx context.Context, id string) error {
+	latest, err := a.chain.LatestBlock(ctx)
+	if err != nil {
+		return err
+	}
+	return a.scanPosition(ctx, id, latest)
 }
 
 func (a *App) scanPosition(ctx context.Context, id string, latest uint64) error {
@@ -201,7 +232,9 @@ func (a *App) TrySweep(ctx context.Context, p *Position) error {
 	}
 	minGas := big.NewInt(30_000_000_000_000) // 0.00003 ETH
 	if eth.Cmp(minGas) < 0 && p.GasTx == "" {
-		h, err := a.chain.SendETH(ctx, treasuryPK, dep.Address, minGas)
+		h, err := a.withTreasurySend(func() (common.Hash, error) {
+			return a.chain.SendETH(ctx, treasuryPK, dep.Address, minGas)
+		})
 		if err != nil {
 			return err
 		}

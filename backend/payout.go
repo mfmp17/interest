@@ -111,5 +111,7 @@ func (a *App) sendFromTreasury(ctx context.Context, token, to common.Address, am
 	if err != nil {
 		return common.Hash{}, err
 	}
-	return a.chain.SendERC20(ctx, pk, token, to, amount)
+	return a.withTreasurySend(func() (common.Hash, error) {
+		return a.chain.SendERC20(ctx, pk, token, to, amount)
+	})
 }

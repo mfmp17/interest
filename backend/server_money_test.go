@@ -89,6 +89,9 @@ func TestHTTPDepositDetectsPartialFunding(t *testing.T) {
 	if created.ClaimToken == "" || created.Position == nil || created.ChainID != 8453 || created.Network != "test" {
 		t.Fatalf("created=%+v", created)
 	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("create cache-control=%q", rec.Header().Get("Cache-Control"))
+	}
 	if created.Position.ClaimTokenHash == created.ClaimToken || !CheckToken(created.Position.ClaimTokenHash, created.ClaimToken) {
 		t.Fatal("claim token was not stored as a hash")
 	}
@@ -302,6 +305,9 @@ func TestHTTPAdminToken(t *testing.T) {
 	}
 	if len(exported.PrivateKeyHex) != 64 || !strings.HasPrefix(exported.DepositAddress, "0x") {
 		t.Fatalf("export address prefix ok=%v key length=%d", strings.HasPrefix(exported.DepositAddress, "0x"), len(exported.PrivateKeyHex))
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("export cache-control=%q", rec.Header().Get("Cache-Control"))
 	}
 
 	app.cfg.AdminToken = ""

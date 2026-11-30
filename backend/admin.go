@@ -13,7 +13,7 @@ func (s *Server) adminPositionAction(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "admin disabled", http.StatusNotFound)
 		return
 	}
-	if r.Header.Get("x-admin-token") != s.app.cfg.AdminToken {
+	if !secretEqual(r.Header.Get("x-admin-token"), s.app.cfg.AdminToken) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -33,6 +33,10 @@ func (s *Server) adminPositionAction(w http.ResponseWriter, r *http.Request) {
 	case "alerts":
 		writeJSON(w, map[string]any{"position_id": id, "deposit_address": p.DepositAddress, "alerts": p.AdminAlerts})
 	case "export-key":
+		// The response is a private key. GET is what the recovery notes call,
+		// and a cache that stored that response would keep the key.
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Pragma", "no-cache")
 		wallet, err := DeriveDepositAddress(s.app.cfg.MasterSeed, p.DeriveIndex)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
