@@ -1,6 +1,6 @@
 module github.com/mfmp17/interest
 
-go 1.26.11
+go 1.26.12
 
 require github.com/mdp/qrterminal/v3 v3.2.1
 

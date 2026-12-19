@@ -1,7 +1,9 @@
 # binaries / build artifacts — shipped via GitHub Releases, not committed
 dist/
 api/fred-api
+api/interest-api
 cli/interest
+cli/fred.cash
 backend/fred-backend
 *.test
 .env

@@ -4,6 +4,8 @@ import (
 	"context"
 	"math/big"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -395,3 +397,79 @@ collect:
 		t.Fatalf("paid=%v status=%s", stored.PrincipalPaid, stored.Status)
 	}
 }
+
+func TestClaimAndWithdrawLeaveBooksUnchangedWhenSendFails(t *testing.T) {
+	fake := newFakeChain()
+	fake.sendErr = errString("rpc down")
+	app := newTestApp(t, fake)
+	const token = "sekrit"
+	seedConfirmed(t, app, "pos-send-fail", PlanInstant5, big.NewInt(1_000_000), token)
+	ctx := context.Background()
+
+	if _, err := app.Claim(ctx, "pos-send-fail", token, testTo.Hex()); err == nil || err.Error() != "rpc down" {
+		t.Fatalf("claim err=%v", err)
+	}
+	got, _ := app.store.Get("pos-send-fail")
+	if got.InstantPaid != "50000" || got.PrincipalPaid || got.Status != StatusConfirmed {
+		t.Fatalf("claim failure mutated books: %+v", got)
+	}
+
+	if _, err := app.WithdrawPrincipal(ctx, "pos-send-fail", token, testTo.Hex()); err == nil || err.Error() != "rpc down" {
+		t.Fatalf("withdraw err=%v", err)
+	}
+	got, _ = app.store.Get("pos-send-fail")
+	if got.PrincipalPaid || got.Status != StatusConfirmed || got.InstantPaid != "50000" {
+		t.Fatalf("withdraw failure mutated books: %+v", got)
+	}
+	if fake.sendCount() != 0 {
+		t.Fatalf("failed send was recorded: %d", fake.sendCount())
+	}
+
+	fake.sendErr = nil
+	res, err := app.Claim(ctx, "pos-send-fail", token, testTo.Hex())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Amount != "50000" || fake.sendCount() != 1 {
+		t.Fatalf("retry claim=%+v sends=%d", res, fake.sendCount())
+	}
+}
+
+func TestPayoutPersistFailureDoesNotSendAgain(t *testing.T) {
+	fake := newFakeChain()
+	app := newTestApp(t, fake)
+	const token = "sekrit"
+	seedConfirmed(t, app, "pos-persist", PlanInstant5, big.NewInt(1_000_000), token)
+
+	dir := filepath.Dir(app.store.path)
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	_, err := app.Claim(context.Background(), "pos-persist", token, testTo.Hex())
+	if err == nil || !strings.Contains(err.Error(), "payout sent in") {
+		t.Fatalf("claim err=%v", err)
+	}
+	if fake.sendCount() != 1 {
+		t.Fatalf("sends=%d", fake.sendCount())
+	}
+	got, _ := app.store.Get("pos-persist")
+	if got.InstantPaid != "0" {
+		t.Fatalf("in-memory books were not updated: instant=%s", got.InstantPaid)
+	}
+
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.Claim(context.Background(), "pos-persist", token, testTo.Hex()); err == nil || err.Error() != "nothing claimable" {
+		t.Fatalf("retry err=%v", err)
+	}
+	if fake.sendCount() != 1 {
+		t.Fatalf("retry sent again: %d", fake.sendCount())
+	}
+}
+
+type errString string
+
+func (e errString) Error() string { return string(e) }

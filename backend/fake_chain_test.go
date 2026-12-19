@@ -44,6 +44,7 @@ type fakeChain struct {
 
 	sends    []sentERC20
 	ethSends int
+	sendErr  error
 
 	// beforeSend, when set, runs inside SendERC20 before the send is recorded.
 	beforeSend func()
@@ -138,6 +139,9 @@ func (f *fakeChain) SendERC20(_ context.Context, _ *ecdsa.PrivateKey, token, to 
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.sendErr != nil {
+		return common.Hash{}, f.sendErr
+	}
 	h := common.BigToHash(big.NewInt(int64(len(f.sends) + 1)))
 	f.sends = append(f.sends, sentERC20{token: token, to: to, amount: new(big.Int).Set(amount), hash: h})
 	return h, nil

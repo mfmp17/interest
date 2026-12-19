@@ -160,3 +160,65 @@ func TestGetPositionAcceptsHeaderAndDoesNotScanOthers(t *testing.T) {
 		t.Fatalf("bearer get status=%d body=%q", rec.Code, rec.Body.String())
 	}
 }
+
+func TestCORSAllowsClaimAndAdminHeaders(t *testing.T) {
+	h := (&Server{app: newTestApp(t, newFakeChain())}).routes()
+	rec := serve(h, http.MethodOptions, "/v1/positions/any", "", map[string]string{
+		"Origin":                         "https://example.test",
+		"Access-Control-Request-Method":  "GET",
+		"Access-Control-Request-Headers": "X-Claim-Token",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("options status=%d", rec.Code)
+	}
+	allow := rec.Header().Get("Access-Control-Allow-Headers")
+	for _, want := range []string{"Content-Type", "Authorization", "X-Claim-Token", "X-Admin-Token"} {
+		if !strings.Contains(allow, want) {
+			t.Fatalf("allow-headers=%q missing %s", allow, want)
+		}
+	}
+}
+
+func TestHTTPClaimAndWithdrawBodiesAreSizeLimited(t *testing.T) {
+	fake := newFakeChain()
+	app := newTestApp(t, fake)
+	h := (&Server{app: app}).routes()
+	const token = "sekrit"
+	seedConfirmed(t, app, "pos-limit", PlanClassic8, big.NewInt(1_000_000), token)
+	body := `{"token":"` + token + `","to":"` + testTo.Hex() + `","pad":"` + strings.Repeat("a", maxRequestBody) + `"}`
+
+	rec := serve(h, http.MethodPost, "/v1/positions/pos-limit/claim", body, nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("claim status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	rec = serve(h, http.MethodPost, "/v1/positions/pos-limit/withdraw", body, nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("withdraw status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if fake.sendCount() != 0 {
+		t.Fatalf("oversized payout body sent %d transfers", fake.sendCount())
+	}
+}
+
+func TestHTTPWithdrawRejectsLockedPrincipal(t *testing.T) {
+	fake := newFakeChain()
+	app := newTestApp(t, fake)
+	h := (&Server{app: app}).routes()
+	const token = "sekrit"
+	p := NewPosition("pos-locked", "USDC", 6, big.NewInt(1_000_000), PlanClassic8, time.Now().UTC(), app.cfg.LockSeconds, 1, testDep.Hex())
+	p.ClaimTokenHash = HashToken(token)
+	if !p.AddFunding("0xlocked", testFrom.Hex(), big.NewInt(1_000_000), 1, time.Now().UTC()) {
+		t.Fatal("funding rejected")
+	}
+	if err := app.store.Upsert(p); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := serve(h, http.MethodPost, "/v1/positions/pos-locked/withdraw", `{"token":"`+token+`","to":"`+testTo.Hex()+`"}`, nil)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "principal still locked") {
+		t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if fake.sendCount() != 0 {
+		t.Fatalf("locked withdraw sent %d transfers", fake.sendCount())
+	}
+}
