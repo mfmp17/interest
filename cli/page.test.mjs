@@ -35,7 +35,8 @@ async function visit(hash, set, run) {
       await pg.until(`/0x1111/.test(document.querySelector("#connect").textContent)`);
     },
     banner: () => pg.until(`!document.querySelector("#flight").hidden && document.querySelector("#flight-text").textContent`),
-    look: async () => (await pg.click("#flight-look"), pg.until(`document.querySelector("#flight").hidden`)),
+    // Asks again until there's an answer, as a person would. A press does nothing while the page is already looking.
+    look: () => pg.until(`document.querySelector("#flight").hidden || (document.querySelector("#flight-look").click(), false)`),
     press: (label) => pg.ev(`[...document.querySelectorAll("#position-list button")].find((b) => b.textContent === ${JSON.stringify(label)}).click()`),
   };
   try {
@@ -183,6 +184,28 @@ test("closing the dialog doesn't lose a loan that's on its way", opts, () =>
     await a.click("#borrow-go"); // they try again
     assert.equal(await a.ev(`document.querySelector("#signing").open`), false, "a second loan was offered");
     a.s.late();
+    await a.look();
+    assert.match(await a.text("#notice"), /“Borrow 5000 USDC” went through/);
+    assert.equal(a.sent("borrow").length, 1);
+    close(a.s.debt("USDC"), usd(5000));
+  }));
+
+test("a loan that lands while the page is checking on it isn't called nothing", opts, () =>
+  visit("#borrow=5000&asset=USDC&ltv=40", null, async (a) => {
+    await a.ready();
+    await a.wallet(borrowing("lost"));
+    await a.sign(); // outlasts the minute after which "it did nothing" becomes a possible answer
+    await a.click("#signing-close");
+    await a.banner();
+    // The position is read in one block, and the loan lands in the next, before
+    // the page has asked how many transactions this account has sent.
+    a.s.pick = (data) => {
+      if (data.includes("a035b1fe")) return null; // it asks for prices, so it isn't the read that settles a step
+      const before = clone(a.s);
+      a.s.pick = null;
+      a.s.late();
+      return before;
+    };
     await a.look();
     assert.match(await a.text("#notice"), /“Borrow 5000 USDC” went through/);
     assert.equal(a.sent("borrow").length, 1);

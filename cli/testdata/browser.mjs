@@ -42,7 +42,7 @@ const methods = {
 export function world({ btc = 48_600, eur = 45_400 } = {}) {
   const s = {
     btc, eur, time: 1_798_000_000, block: 1000, receipts: {}, waiting: {}, sent: [],
-    queued: 0, mined: 0, // this account's transactions: handed a nonce, and in a block
+    queued: 0, mined: [], // this account's transactions: how many have a nonce, and the block each one landed in
     blockReads: false, // endpoints refuse anything about a position
     pick: null, // answer some reads from an older world, as a lagging node would
     onSend: null, // something else happens just before a transaction lands
@@ -135,7 +135,7 @@ export async function serve(s) {
         s.sent.push({ to: params.to, data: params.data, mode });
         // Lands it in the next block. `works` is whether the contract accepts it.
         const land = (works = true, known = true) => {
-          s.block++; s.mined++;
+          s.mined.push(++s.block);
           delete s.waiting[hash];
           if (works) execute(s, ME, params.to, params.data);
           if (known) s.receipts[hash] = { status: works || mode === "inner-revert" ? "0x1" : "0x0", blockNumber: "0x" + s.block.toString(16) };
@@ -146,12 +146,16 @@ export async function serve(s) {
         else if (mode === "error-unsent") { s.queued--; s.late = () => (s.queued++, land()); }
         else land(mode !== "inner-revert" && mode !== "reverts", mode !== "other-hash");
         // Cancelled in the wallet: its place in the queue goes to something else.
-        s.replace = () => { s.block++; s.mined++; delete s.waiting[hash]; };
+        s.replace = () => { s.mined.push(++s.block); delete s.waiting[hash]; };
         return send({ result: hash });
       }
       if (method === "eth_getTransactionReceipt") return send({ result: s.receipts[params[0]] ?? null });
       if (method === "eth_getTransactionByHash") return send({ result: s.waiting[params[0]] ?? null });
-      if (method === "eth_getTransactionCount") return send({ result: "0x" + (params[1] === "pending" ? s.queued : s.mined).toString(16) });
+      if (method === "eth_getTransactionCount") {
+        // Counted as of the block asked about, as Base does: the app depends on it.
+        const at = params[1] === "latest" ? s.block : Number(params[1]);
+        return send({ result: "0x" + (params[1] === "pending" ? s.queued : s.mined.filter((block) => block <= at).length).toString(16) });
+      }
       if (method === "eth_call") {
         const { to, data, from } = params[0];
         if (low(to) === low(cfg.multicall)) {
