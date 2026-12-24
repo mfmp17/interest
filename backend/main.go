@@ -4,15 +4,16 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"time"
 )
 
 func main() {
 	ctx := context.Background()
-	cfg := LoadConfig()
-	var err error
+	cfg, err := LoadConfig()
+	if err != nil {
+		log.Fatal(err)
+	}
 	cfg, err = EnsureDevSecrets(cfg)
 	if err != nil {
 		log.Fatal(err)
@@ -35,7 +36,11 @@ func main() {
 
 	fmt.Printf("fred backend on %s chain=%d lock=%ds\n", cfg.Network, cfg.ChainID, cfg.LockSeconds)
 	fmt.Printf("treasury address: %s\n", cfg.TreasuryAddr.Hex())
-	fmt.Printf("fund treasury with Base ETH for gas + USDC for payouts before accepting deposits\n")
+	if cfg.DepositsOpen {
+		fmt.Printf("deposits: OPEN. Fund the treasury with Base ETH for gas and USDC for payouts first\n")
+	} else {
+		fmt.Printf("deposits: closed. Existing positions can still be claimed and withdrawn\n")
+	}
 
 	go func() {
 		t := time.NewTicker(8 * time.Second)
@@ -52,5 +57,5 @@ func main() {
 	s := &Server{app: app}
 	addr := ":" + cfg.Port
 	log.Printf("listening on %s", addr)
-	log.Fatal(http.ListenAndServe(addr, s.routes()))
+	log.Fatal(newHTTPServer(addr, s.routes()).ListenAndServe())
 }

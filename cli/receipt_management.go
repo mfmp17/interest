@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -56,17 +55,11 @@ func MergeReceiptStores(dst, src receiptStore) receiptStore {
 }
 
 func ExportReceiptStore(path string, st receiptStore) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
 	b, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, b, 0o600); err != nil {
-		return err
-	}
-	return os.Chmod(path, 0o600)
+	return writeFileAtomic(path, b)
 }
 
 func ImportReceiptStore(path string) (receiptStore, error) {

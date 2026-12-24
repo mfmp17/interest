@@ -1,34 +1,16 @@
 package handler
 
 import (
-	"encoding/json"
+	"io"
 	"net/http"
-	"time"
 )
 
-type statusResp struct {
-	Service    string   `json:"service"`
-	APR        float64  `json:"apr"`
-	LockDays   int      `json:"lock_days"`
-	Assets     []string `json:"assets"`
-	TVL        string   `json:"tvl"`
-	Status     string   `json:"status"`
-	ServerTime string   `json:"server_time"`
-}
-
-// Handler is the Vercel serverless entrypoint. Deployed at /api/status,
-// rewritten to /v1/status by vercel.json so the CLI's default path works.
-func Handler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
+// Handler answers versions 0.1 to 0.3 of the command, which asked a Fred
+// server for its status. There isn't one any more: the current version reads
+// Base directly. Those versions print this reply, so it says what to do.
+func Handler(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	resp := statusResp{
-		Service:    "fred",
-		APR:        8.0,
-		LockDays:   365,
-		Assets:     []string{"USDC", "USDT", "DAI", "OUSD"},
-		TVL:        "$0",
-		Status:     "operational",
-		ServerTime: time.Now().UTC().Format(time.RFC3339),
-	}
-	json.NewEncoder(w).Encode(resp)
+	w.WriteHeader(http.StatusGone)
+	_, _ = io.WriteString(w, "This version is out of date and fixed-rate deposits are closed. Get the current one with: fred.cash update\n")
 }

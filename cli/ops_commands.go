@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -94,7 +95,7 @@ func supportCommand() {
 func positionsCommand() {
 	st := loadReceipts()
 	if len(st.Receipts) == 0 {
-		fmt.Printf("\n  No positions. Run %sfred.cash deposit%s.\n\n", cyan, reset)
+		fmt.Printf("\n  No fixed-rate positions on this computer. See your loans with %sinterest position%s.\n\n", cyan, reset)
 		return
 	}
 	fmt.Printf("\n%s%s Fred positions %s\n\n", bold, cyan, reset)
@@ -105,7 +106,7 @@ func positionsCommand() {
 		}
 		fmt.Printf("  %s %-14s %-6s %-10s %s\n", marker, r.ID, r.Asset, planLabel(r.Plan), short(r.DepositAddress))
 	}
-	fmt.Printf("\n  Switch with %sfred.cash use <position-id>%s\n\n", cyan, reset)
+	fmt.Printf("\n  Switch with %sinterest legacy use <position-id>%s\n\n", cyan, reset)
 }
 
 func useCommand(query string) {
@@ -133,7 +134,15 @@ func receiptCommand(args []string) {
 		if len(args) > 1 {
 			path = args[1]
 		}
-		if err := ExportReceiptStore(path, loadReceipts()); err != nil {
+		st, err := readReceipts()
+		if err == nil && len(st.Receipts) == 0 {
+			err = errors.New("there are no receipts here, and an empty backup could replace a good one")
+		}
+		if err != nil {
+			fmt.Printf("%s✗ receipt export failed:%s %v\n", "\033[31m", reset, err)
+			return
+		}
+		if err := ExportReceiptStore(path, st); err != nil {
 			fmt.Printf("%s✗ receipt export failed:%s %v\n", "\033[31m", reset, err)
 			return
 		}
@@ -149,7 +158,12 @@ func receiptCommand(args []string) {
 			fmt.Printf("%s✗ receipt import failed:%s %v\n", "\033[31m", reset, err)
 			return
 		}
-		merged := MergeReceiptStores(loadReceipts(), incoming)
+		current, err := readReceipts()
+		if err != nil {
+			fmt.Printf("%s✗ receipt import failed:%s %v\n", "\033[31m", reset, err)
+			return
+		}
+		merged := MergeReceiptStores(current, incoming)
 		if err := ExportReceiptStore(receiptPath(), merged); err != nil {
 			fmt.Printf("%s✗ receipt import save failed:%s %v\n", "\033[31m", reset, err)
 			return

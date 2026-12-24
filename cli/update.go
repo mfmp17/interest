@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,7 +30,14 @@ func updateCLI() {
 		os.Exit(1)
 	}
 
-	url := fmt.Sprintf("https://github.com/%s/releases/latest/download/fred.cash_darwin_%s", releaseRepo, assetArch)
+	latest, err := latestVersion("https://github.com/" + releaseRepo + "/releases/latest")
+	if err == nil && latest == strings.TrimPrefix(version, "v") {
+		fmt.Printf("You already have the latest version, %s.\n", latest)
+		return
+	}
+
+	base := "https://github.com/" + releaseRepo + "/releases/latest/download/"
+	url := base + "fred.cash_darwin_" + assetArch
 	fmt.Printf("%sUpdating fred.cash%s\n", dim, reset)
 	fmt.Printf("  Current: %s\n", version)
 	fmt.Printf("  Target:  %s\n", target)
@@ -39,6 +49,12 @@ func updateCLI() {
 		os.Exit(1)
 	}
 	defer os.Remove(tmp)
+
+	if err := verifyDownload(tmp, filepath.Base(url), base+"SHA256SUMS"); err != nil {
+		fmt.Printf("%s✗ nothing was installed:%s %v\n", "\033[31m", reset, err)
+		os.Remove(tmp)
+		os.Exit(1)
+	}
 
 	if err := installUpdate(tmp, target, legacy); err != nil {
 		fmt.Printf("\n%s✗ update failed:%s %v\n", "\033[31m", reset, err)
@@ -127,6 +143,63 @@ func downloadUpdate(url string) (string, error) {
 	return name, nil
 }
 
+// latestVersion reads the tag GitHub redirects "latest" to.
+func latestVersion(url string) (string, error) {
+	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	resp, err := client.Head(url)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	_, tag, ok := strings.Cut(resp.Header.Get("Location"), "/releases/tag/v")
+	if !ok {
+		return "", errors.New("no release tag in the reply")
+	}
+	return tag, nil
+}
+
+// verifyDownload checks the file against the release's published checksum. It
+// catches a cut-short or swapped download before anything runs it, or sudo
+// installs it.
+func verifyDownload(path, asset, sumsURL string) error {
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Get(sumsURL)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("this release has no checksums to verify against (%d)", resp.StatusCode)
+	}
+	sums, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return err
+	}
+	want := ""
+	for _, line := range strings.Split(string(sums), "\n") {
+		if f := strings.Fields(line); len(f) == 2 && strings.TrimPrefix(f[1], "*") == asset {
+			want = strings.ToLower(f[0])
+		}
+	}
+	if want == "" {
+		return fmt.Errorf("the release's checksums don't list %s", asset)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != want {
+		return fmt.Errorf("the download doesn't match its checksum (got %s, expected %s)", got, want)
+	}
+	return nil
+}
+
 func installUpdate(tmp, target, legacy string) error {
 	if err := installNoSudo(tmp, target, legacy); err == nil {
 		return nil
@@ -172,6 +245,11 @@ func installNoSudo(tmp, target, legacy string) error {
 	if err := os.Rename(next, target); err != nil {
 		os.Remove(next)
 		return err
+	}
+	// The first release installed the binary as plain `interest`. There the two
+	// names are the same file, and "refreshing the alias" would delete it.
+	if legacy == target {
+		return nil
 	}
 	_ = os.Remove(legacy)
 	_ = os.Symlink(target, legacy)

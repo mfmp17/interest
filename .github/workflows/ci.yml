@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    name: ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [api, cli, site, backend]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+      - name: Build
+        working-directory: ${{ matrix.module }}
+        run: go build ./...
+      - name: Vet
+        working-directory: ${{ matrix.module }}
+        run: go vet ./...
+      - name: Test
+        working-directory: ${{ matrix.module }}
+        run: go test ./...
+      - name: Race
+        working-directory: ${{ matrix.module }}
+        run: go test -race ./...
+
+  vuln:
+    name: govulncheck ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [api, cli, site, backend]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - name: Scan
+        working-directory: ${{ matrix.module }}
+        run: govulncheck ./...
+
+  app:
+    name: app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pool maths and calldata
+        working-directory: cli
+        run: node --test pool.test.mjs
+      - name: The page itself, in Chrome
+        working-directory: cli
+        run: node --test page.test.mjs
+
+  web:
+    name: web installer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Syntax
+        run: |
+          bash -n web/install.sh
+          bash -n site/public/install.sh
+          bash -n build.sh
+      - name: Served installer and app match their sources
+        run: |
+          cmp web/install.sh site/public/install.sh
+          diff -r cli/webapp site/public/app
+      - name: Cross-compile CLI release binaries
+        run: ./build.sh ci
+
+  site-config:
+    name: site config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate vercel.json
+        run: python3 -c 'import json; json.load(open("site/vercel.json"))'

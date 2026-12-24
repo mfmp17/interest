@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -21,6 +22,34 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/v1/admin/positions/", s.adminPositionAction)
 	mux.HandleFunc("/v1/positions/", s.positionAction)
 	return cors(mux)
+}
+
+const maxRequestBody = 64 << 10
+
+func newHTTPServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+}
+
+func readJSON(r *http.Request, dst any) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, maxRequestBody)
+	return json.NewDecoder(r.Body).Decode(dst)
+}
+
+func claimTokenFromRequest(r *http.Request) string {
+	if token := strings.TrimSpace(r.Header.Get("X-Claim-Token")); token != "" {
+		return token
+	}
+	const bearer = "Bearer "
+	if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, bearer) {
+		return strings.TrimSpace(auth[len(bearer):])
+	}
+	return r.URL.Query().Get("token")
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
@@ -56,11 +85,15 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		warning = "Treasury currently holds 0.00 USDC; claims/withdrawals may fail until funded."
 	}
 
+	state := "operational"
+	if !s.app.cfg.DepositsOpen {
+		state = "closed to new deposits"
+	}
 	writeJSON(w, map[string]any{
 		"service":              "fred",
-		"status":               "operational",
+		"status":               state,
 		"apr":                  8,
-		"lock_days":            365,
+		"lock_days":            s.app.cfg.LockSeconds / 86_400,
 		"assets":               []string{"USDC"},
 		"tvl":                  accounting.TVL,
 		"principal_liability":  accounting.PrincipalLiability,
@@ -97,15 +130,20 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req createDepositReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := readJSON(r, &req); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
 	res, err := s.app.CreateDeposit(r.Context(), req.Amount, strings.ToUpper(req.Asset), req.Plan)
 	if err != nil {
-		http.Error(w, err.Error(), 400)
+		code := http.StatusBadRequest
+		if errors.Is(err, errDepositsClosed) {
+			code = http.StatusGone
+		}
+		http.Error(w, err.Error(), code)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, res)
 }
 
@@ -140,11 +178,11 @@ func (s *Server) getPosition(w http.ResponseWriter, r *http.Request, id string) 
 		http.NotFound(w, r)
 		return
 	}
-	if !CheckToken(p.ClaimTokenHash, r.URL.Query().Get("token")) {
+	if !CheckToken(p.ClaimTokenHash, claimTokenFromRequest(r)) {
 		http.Error(w, "bad claim token", 403)
 		return
 	}
-	_ = s.app.ScanOnce(r.Context())
+	_ = s.app.ScanPosition(r.Context(), id)
 	p, _ = s.app.store.Get(id)
 	asset := s.app.cfg.Assets[p.Asset]
 	balance, err := s.app.chain.ERC20Balance(r.Context(), asset.Address, common.HexToAddress(p.DepositAddress))
@@ -158,7 +196,7 @@ type payoutReq struct{ Token, To string }
 
 func (s *Server) claim(w http.ResponseWriter, r *http.Request, id string) {
 	var req payoutReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := readJSON(r, &req); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
@@ -172,7 +210,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request, id string) {
 
 func (s *Server) withdraw(w http.ResponseWriter, r *http.Request, id string) {
 	var req payoutReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := readJSON(r, &req); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
@@ -215,7 +253,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 func cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Claim-Token, X-Admin-Token")
 		if r.Method == http.MethodOptions {
 			return
 		}
