@@ -60,6 +60,18 @@ func (cc *ChainClient) TransactionReceipt(ctx context.Context, tx common.Hash) (
 	return cc.c.TransactionReceipt(ctx, tx)
 }
 
+// Outcome reports whether a transaction is in a block yet and, if so, whether it worked.
+func (cc *ChainClient) Outcome(ctx context.Context, tx common.Hash) (mined, succeeded bool, err error) {
+	r, err := cc.c.TransactionReceipt(ctx, tx)
+	if errors.Is(err, ethereum.NotFound) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	return true, r.Status == types.ReceiptStatusSuccessful, nil
+}
+
 func (cc *ChainClient) ERC20Balance(ctx context.Context, token, owner common.Address) (*big.Int, error) {
 	data := make([]byte, 4+32)
 	copy(data[:4], erc20BalanceOfSig)
@@ -108,6 +120,15 @@ func (cc *ChainClient) InboundTransfersAnyToken(ctx context.Context, to common.A
 func (cc *ChainClient) InboundTransfersAnyTokenRange(ctx context.Context, to common.Address, fromBlock, toBlock uint64) ([]*InboundTransfer, error) {
 	toTopic := common.BytesToHash(to.Bytes())
 	logs, err := cc.filterTransferLogsChunked(ctx, fromBlock, toBlock, nil, [][]common.Hash{{erc20TransferTopic}, nil, {toTopic}})
+	if err != nil {
+		return nil, err
+	}
+	return parseTransferLogs(logs), nil
+}
+
+// TransfersTo names the token, because many endpoints refuse a search that doesn't.
+func (cc *ChainClient) TransfersTo(ctx context.Context, token, to common.Address, fromBlock, toBlock uint64) ([]*InboundTransfer, error) {
+	logs, err := cc.filterTransferLogsChunked(ctx, fromBlock, toBlock, []common.Address{token}, [][]common.Hash{{erc20TransferTopic}, nil, {common.BytesToHash(to.Bytes())}})
 	if err != nil {
 		return nil, err
 	}

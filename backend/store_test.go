@@ -14,9 +14,9 @@ func TestStorePersistsPositionsAndNextIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	idx := st.NextIndex()
-	if idx != 0 {
-		t.Fatalf("first index=%d want 0", idx)
+	idx, err := st.NextIndex()
+	if err != nil || idx != 0 {
+		t.Fatalf("first index=%d err=%v want 0", idx, err)
 	}
 	p := NewPosition("p1", "USDC", 6, big.NewInt(1000), PlanClassic8, time.Unix(1, 0), 365, idx, "0xabc")
 	if err := st.Upsert(p); err != nil {
@@ -27,8 +27,8 @@ func TestStorePersistsPositionsAndNextIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st2.NextIndex() != 1 {
-		t.Fatalf("next index after reload=%d want 1", st2.NextIndex())
+	if next, err := st2.NextIndex(); err != nil || next != 1 {
+		t.Fatalf("next index after reload=%d err=%v want 1", next, err)
 	}
 	got, ok := st2.Get("p1")
 	if !ok {

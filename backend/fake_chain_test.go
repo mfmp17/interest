@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"encoding/hex"
+	"errors"
 	"math/big"
 	"path/filepath"
 	"sync"
@@ -28,6 +29,8 @@ type sentERC20 struct {
 	to     common.Address
 	amount *big.Int
 	hash   common.Hash
+	nonce  uint64
+	cheap  bool
 }
 
 type fakeChain struct {
@@ -46,6 +49,20 @@ type fakeChain struct {
 	ethSends int
 	sendErr  error
 
+	inboundErrFor map[common.Address]error
+	unmined       bool     // sent, but no block has it yet
+	reverted      bool     // in a block, and failed
+	lostReply     bool     // the node takes it, and the answer never arrives
+	dropped       bool     // the node never got it
+	pruned        bool     // the node has thrown away old receipts
+	spentAt       []uint64 // the block each nonce was used in
+	broke         bool     // no gas in the treasury
+	underpriced   bool     // the first fee is too low to be mined
+	narrowLogs    bool     // the endpoint refuses a search without a token
+	signed        map[common.Hash]sentERC20
+	mined         map[common.Hash]bool // and whether it worked
+	broadcasts    int
+
 	// beforeSend, when set, runs inside SendERC20 before the send is recorded.
 	beforeSend func()
 }
@@ -56,6 +73,8 @@ func newFakeChain() *fakeChain {
 		native:  map[common.Address]*big.Int{},
 		erc20:   map[string]*big.Int{},
 		inbound: map[common.Address][]*InboundTransfer{},
+		signed:  map[common.Hash]sentERC20{},
+		mined:   map[common.Hash]bool{},
 	}
 }
 
@@ -103,6 +122,12 @@ func (f *fakeChain) InboundTransfersAnyTokenRange(_ context.Context, to common.A
 	if f.inboundErr != nil {
 		return nil, f.inboundErr
 	}
+	if err := f.inboundErrFor[to]; err != nil {
+		return nil, err
+	}
+	if f.narrowLogs {
+		return nil, errors.New("specify an address in your request")
+	}
 	var out []*InboundTransfer
 	for _, tr := range f.inbound[to] {
 		if tr.Block < fromBlock || tr.Block > toBlock {
@@ -147,6 +172,117 @@ func (f *fakeChain) SendERC20(_ context.Context, _ *ecdsa.PrivateKey, token, to 
 	return h, nil
 }
 
+// SignERC20 uses the next free nonce. Nothing is sent yet.
+func (f *fakeChain) SignERC20(_ context.Context, _ *ecdsa.PrivateKey, token, to common.Address, amount *big.Int) (SignedTransfer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.sendErr != nil {
+		return SignedTransfer{}, f.sendErr
+	}
+	h := common.BigToHash(big.NewInt(int64(1000 + len(f.signed))))
+	f.signed[h] = sentERC20{token: token, to: to, amount: new(big.Int).Set(amount), hash: h, nonce: uint64(len(f.spentAt)), cheap: f.underpriced}
+	return SignedTransfer{Hash: h, Nonce: uint64(len(f.spentAt)), Raw: h.Bytes()}, nil
+}
+
+func (f *fakeChain) RaiseFee(_ context.Context, _ *ecdsa.PrivateKey, raw []byte) (SignedTransfer, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	tx, ok := f.signed[common.BytesToHash(raw)]
+	if !ok || !tx.cheap {
+		return SignedTransfer{}, false, nil
+	}
+	tx.cheap = false
+	tx.hash = common.BigToHash(big.NewInt(int64(1000 + len(f.signed))))
+	f.signed[tx.hash] = tx
+	return SignedTransfer{Hash: tx.hash, Nonce: tx.nonce, Raw: tx.hash.Bytes()}, true, nil
+}
+
+// spend uses up the treasury's next nonce on something else.
+func (f *fakeChain) spend() { f.set(func() { f.spentAt = append(f.spentAt, f.latest) }) }
+
+// later lets blocks go by.
+func (f *fakeChain) later(blocks uint64) { f.set(func() { f.latest += blocks }) }
+
+// Broadcast lands a transfer once. Its nonce is spent, so again changes nothing.
+func (f *fakeChain) Broadcast(ctx context.Context, raw []byte) error {
+	if f.beforeSend != nil {
+		f.beforeSend()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.broadcasts++
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	tx, ok := f.signed[common.BytesToHash(raw)]
+	if f.broke {
+		return errors.New("insufficient funds for gas * price + value")
+	}
+	if f.dropped || !ok || tx.nonce != uint64(len(f.spentAt)) {
+		return errors.New("not accepted")
+	}
+	if !f.unmined && !tx.cheap {
+		f.land(tx)
+	}
+	if f.lostReply {
+		return errors.New("connection reset")
+	}
+	return nil
+}
+
+func (f *fakeChain) land(tx sentERC20) {
+	f.spentAt = append(f.spentAt, f.latest)
+	f.mined[tx.hash] = !f.reverted
+	if !f.reverted {
+		f.sends = append(f.sends, tx)
+		f.inbound[tx.to] = append(f.inbound[tx.to], &InboundTransfer{TxHash: tx.hash, Token: tx.token, To: tx.to, Amount: tx.amount, Block: f.latest})
+	}
+}
+
+func (f *fakeChain) Outcome(_ context.Context, h common.Hash) (mined, succeeded bool, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.pruned {
+		return false, false, nil
+	}
+	succeeded, mined = f.mined[h]
+	return mined, succeeded, nil
+}
+
+func (f *fakeChain) MinedNonce(_ context.Context, _ common.Address, atBlock uint64) (uint64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := uint64(0)
+	for _, b := range f.spentAt {
+		if b <= atBlock {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (f *fakeChain) TransfersTo(ctx context.Context, token, to common.Address, from, upTo uint64) ([]*InboundTransfer, error) {
+	f.mu.Lock()
+	narrow := f.narrowLogs
+	f.narrowLogs = false
+	f.mu.Unlock()
+	all, err := f.InboundTransfersAnyTokenRange(ctx, to, from, upTo)
+	f.set(func() { f.narrowLogs = narrow })
+	var out []*InboundTransfer
+	for _, tr := range all {
+		if tr.Token == token {
+			out = append(out, tr)
+		}
+	}
+	return out, err
+}
+
+func (f *fakeChain) set(change func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change()
+}
+
 func (f *fakeChain) sendCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -169,6 +305,7 @@ func newTestApp(t *testing.T, chain chainAPI) *App {
 		TreasuryKey:   hex.EncodeToString(crypto.FromECDSA(pk)),
 		TreasuryAddr:  crypto.PubkeyToAddress(pk.PublicKey),
 		AdminToken:    "admin-test-token",
+		DepositsOpen:  true,
 		Assets: map[string]AssetConfig{
 			"USDC": {Symbol: "USDC", Address: testUSDC, Decimals: 6},
 			"USDT": {Symbol: "USDT", Address: testUSDT, Decimals: 6},

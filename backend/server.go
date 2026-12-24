@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -84,11 +85,15 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		warning = "Treasury currently holds 0.00 USDC; claims/withdrawals may fail until funded."
 	}
 
+	state := "operational"
+	if !s.app.cfg.DepositsOpen {
+		state = "closed to new deposits"
+	}
 	writeJSON(w, map[string]any{
 		"service":              "fred",
-		"status":               "operational",
+		"status":               state,
 		"apr":                  8,
-		"lock_days":            365,
+		"lock_days":            s.app.cfg.LockSeconds / 86_400,
 		"assets":               []string{"USDC"},
 		"tvl":                  accounting.TVL,
 		"principal_liability":  accounting.PrincipalLiability,
@@ -131,7 +136,11 @@ func (s *Server) createDeposit(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.app.CreateDeposit(r.Context(), req.Amount, strings.ToUpper(req.Asset), req.Plan)
 	if err != nil {
-		http.Error(w, err.Error(), 400)
+		code := http.StatusBadRequest
+		if errors.Is(err, errDepositsClosed) {
+			code = http.StatusGone
+		}
+		http.Error(w, err.Error(), code)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")

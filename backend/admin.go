@@ -32,6 +32,19 @@ func (s *Server) adminPositionAction(w http.ResponseWriter, r *http.Request) {
 	switch action {
 	case "alerts":
 		writeJSON(w, map[string]any{"position_id": id, "deposit_address": p.DepositAddress, "alerts": p.AdminAlerts})
+	case "payout":
+		writeJSON(w, map[string]any{"position_id": id, "pending_payout": p.PendingPayout})
+	case "clear-payout":
+		// For when a person has checked the chain and knows it can't land.
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
+		if err := s.app.ClearPayout(id, r.URL.Query().Get("tx")); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		writeJSON(w, map[string]any{"position_id": id, "cleared": true})
 	case "export-key":
 		// The response is a private key. GET is what the recovery notes call,
 		// and a cache that stored that response would keep the key.

@@ -61,15 +61,8 @@ func TestHTTPDepositValidation(t *testing.T) {
 	}
 
 	rec = serve(h, http.MethodPost, "/v1/deposits", `{"amount":"0","asset":"usdc","plan":"classic8"}`, nil)
-	if rec.Code != http.StatusOK {
+	if rec.Code != http.StatusBadRequest || len(app.store.All()) != before {
 		t.Fatalf("zero deposit status=%d body=%q", rec.Code, rec.Body.String())
-	}
-	var zero CreateDepositResult
-	if err := json.Unmarshal(rec.Body.Bytes(), &zero); err != nil {
-		t.Fatal(err)
-	}
-	if zero.Position.ExpectedPrincipal != "0" || zero.Position.Principal != "0" || zero.Position.Status != StatusPending {
-		t.Fatalf("zero position=%+v", zero.Position)
 	}
 }
 

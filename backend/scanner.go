@@ -2,6 +2,8 @@ package main
 
 import "time"
 
+const maxScanSpan = 10 * maxGetLogsBlockRange
+
 type ScannerHealth struct {
 	ActivePositions  int
 	PendingPositions int
@@ -73,6 +75,11 @@ func ConfirmedScanRange(p *Position, latest, confirmations uint64) (from, to uin
 	}
 	if from > confirmedThrough {
 		return 0, 0, false
+	}
+	// Take a long backlog in slices. Each is saved when it finishes, so a scan
+	// that runs out of time resumes instead of starting over for ever.
+	if last := from + maxScanSpan - 1; confirmedThrough > last {
+		return from, last, true
 	}
 	return from, confirmedThrough, true
 }

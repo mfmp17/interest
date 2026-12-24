@@ -23,12 +23,13 @@ func TestTreasurySendsDoNotOverlap(t *testing.T) {
 	}
 	app := newTestApp(t, fake)
 	seedConfirmed(t, app, "pos-gas", PlanClassic8, big.NewInt(1_000_000), "sekrit")
+	seedConfirmed(t, app, "pos-claim", PlanClassic8, big.NewInt(1_000_000), "sekrit")
 
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		if _, err := app.sendFromTreasury(context.Background(), testUSDC, testTo, big.NewInt(1)); err != nil {
+		if _, err := app.Claim(context.Background(), "pos-claim", "sekrit", testTo.Hex()); err != nil {
 			t.Errorf("treasury send: %v", err)
 		}
 	}()

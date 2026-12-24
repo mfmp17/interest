@@ -43,6 +43,29 @@ type AdminAlert struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// Payout is a signed transfer out of the treasury whose result isn't known yet.
+// It's saved before it's sent. While one is open, nothing else is signed for
+// that position: the same bytes are sent again until they land or can't.
+type Payout struct {
+	Kind     string    `json:"kind"`
+	From     string    `json:"from"`
+	Token    string    `json:"token"`
+	To       string    `json:"to"`
+	Amount   string    `json:"amount"`
+	Interest string    `json:"interest"` // how much of Amount is interest
+	TxHash   string    `json:"tx_hash"`
+	Nonce    uint64    `json:"nonce"`
+	Raw      string    `json:"raw"`
+	Earlier  []string  `json:"earlier,omitempty"` // hashes it had at lower fees, same nonce
+	Block    uint64    `json:"block"`
+	SignedAt time.Time `json:"signed_at"`
+}
+
+const (
+	payoutInterest  = "interest"
+	payoutPrincipal = "principal"
+)
+
 type Position struct {
 	ID                string         `json:"id"`
 	ClaimTokenHash    string         `json:"claim_token_hash"`
@@ -67,6 +90,7 @@ type Position struct {
 	InterestPaid      string         `json:"interest_paid"`
 	InstantPaid       string         `json:"instant_paid"`
 	PrincipalPaid     bool           `json:"principal_paid"`
+	PendingPayout     *Payout        `json:"pending_payout,omitempty"`
 	DepositTx         string         `json:"deposit_tx,omitempty"`
 	GasTx             string         `json:"gas_tx,omitempty"`
 	SweepTx           string         `json:"sweep_tx,omitempty"`

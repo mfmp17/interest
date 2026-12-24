@@ -199,18 +199,19 @@ func TestWithdrawPaysPrincipalOnceWhenUnlocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Amount != principal.String() || res.Asset != "USDC" {
-		t.Fatalf("result=%+v", res)
+	// Closing pays everything owed: the principal and the 8% never claimed.
+	owed := new(big.Int).Add(principal, pct(principal, 8))
+	if res.Amount != owed.String() || res.Asset != "USDC" {
+		t.Fatalf("result=%+v, want %s", res, owed)
 	}
-	if fake.sends[0].amount.Cmp(principal) != 0 || fake.sends[0].to != testTo {
+	if fake.sends[0].amount.Cmp(owed) != 0 || fake.sends[0].to != testTo {
 		t.Fatalf("send=%+v", fake.sends[0])
 	}
 	stored, _ := app.store.Get("pos-wd")
 	if !stored.PrincipalPaid || stored.Status != StatusClosed {
 		t.Fatalf("after withdraw: paid=%v status=%s", stored.PrincipalPaid, stored.Status)
 	}
-	// Interest that was never claimed is not added to the principal payout.
-	if stored.InterestPaid != "0" {
+	if stored.InterestPaid != pct(principal, 8).String() {
 		t.Fatalf("interest=%s", stored.InterestPaid)
 	}
 	if _, err := app.WithdrawPrincipal(ctx, "pos-wd", token, testTo.Hex()); err == nil || err.Error() != "position not confirmed" {
@@ -389,7 +390,8 @@ collect:
 			paid++
 		}
 	}
-	if paid != 1 || fake.sends[0].amount.Cmp(principal) != 0 || fake.sends[0].to != testTo {
+	owed := new(big.Int).Add(principal, pct(principal, 8))
+	if paid != 1 || fake.sends[0].amount.Cmp(owed) != 0 || fake.sends[0].to != testTo {
 		t.Fatalf("successful withdraws=%d send=%+v errs=%v", paid, fake.sends[0], errs)
 	}
 	stored, _ := app.store.Get("pos-wd-race")
@@ -435,7 +437,7 @@ func TestClaimAndWithdrawLeaveBooksUnchangedWhenSendFails(t *testing.T) {
 	}
 }
 
-func TestPayoutPersistFailureDoesNotSendAgain(t *testing.T) {
+func TestNothingIsSentThatCannotBeSaved(t *testing.T) {
 	fake := newFakeChain()
 	app := newTestApp(t, fake)
 	const token = "sekrit"
@@ -446,27 +448,19 @@ func TestPayoutPersistFailureDoesNotSendAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-
 	_, err := app.Claim(context.Background(), "pos-persist", token, testTo.Hex())
-	if err == nil || !strings.Contains(err.Error(), "payout sent in") {
+	if err == nil || !strings.Contains(err.Error(), "nothing was sent") {
 		t.Fatalf("claim err=%v", err)
 	}
-	if fake.sendCount() != 1 {
-		t.Fatalf("sends=%d", fake.sendCount())
-	}
-	got, _ := app.store.Get("pos-persist")
-	if got.InstantPaid != "0" {
-		t.Fatalf("in-memory books were not updated: instant=%s", got.InstantPaid)
+	if got, _ := app.store.Get("pos-persist"); fake.broadcasts != 0 || got.PendingPayout != nil || got.InstantPaid != "50000" {
+		t.Fatalf("broadcasts=%d position=%+v", fake.broadcasts, got)
 	}
 
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.Claim(context.Background(), "pos-persist", token, testTo.Hex()); err == nil || err.Error() != "nothing claimable" {
-		t.Fatalf("retry err=%v", err)
-	}
-	if fake.sendCount() != 1 {
-		t.Fatalf("retry sent again: %d", fake.sendCount())
+	if res, err := app.Claim(context.Background(), "pos-persist", token, testTo.Hex()); err != nil || res.Amount != "50000" || fake.sendCount() != 1 {
+		t.Fatalf("retry res=%+v err=%v sends=%d", res, err, fake.sendCount())
 	}
 }
 
