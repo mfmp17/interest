@@ -1,88 +1,114 @@
 package handler
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
-	"time"
 )
 
-func TestHandlerStatusContract(t *testing.T) {
-	oversized := bytes.Repeat([]byte("A"), 1<<20)
-	cases := []struct {
-		name   string
-		method string
-		target string
-		body   []byte
-		header http.Header
-	}{
-		{name: "get", method: http.MethodGet, target: "/api/status"},
-		{name: "rewritten path", method: http.MethodGet, target: "/v1/status"},
-		{name: "post garbage", method: http.MethodPost, target: "/api/status", body: []byte("{not json")},
-		{name: "put", method: http.MethodPut, target: "/api/status"},
-		{name: "delete", method: http.MethodDelete, target: "/api/status?x=1"},
-		{name: "options", method: http.MethodOptions, target: "/api/status"},
-		{name: "oversized body", method: http.MethodPost, target: "/api/status", body: oversized},
-		{name: "ignores auth", method: http.MethodGet, target: "/api/status", header: http.Header{"Authorization": []string{"Bearer nope"}, "X-Admin-Token": []string{"nope"}}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(tc.method, tc.target, bytes.NewReader(tc.body))
-			for k, vs := range tc.header {
-				for _, v := range vs {
-					req.Header.Add(k, v)
-				}
+func TestOldClientsAreToldToUpdate(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodOptions} {
+		rec := httptest.NewRecorder()
+		Handler(rec, httptest.NewRequest(method, "/v1/status", strings.NewReader("{not json")))
+		if rec.Code != http.StatusGone || !strings.Contains(rec.Body.String(), "fred.cash update") {
+			t.Fatalf("%s: status=%d body=%q", method, rec.Code, rec.Body)
+		}
+		for _, claim := range []string{"operational", "APR", "apr", "8%"} {
+			if strings.Contains(rec.Body.String(), claim) {
+				t.Fatalf("still advertises %q: %s", claim, rec.Body)
 			}
-			rec := httptest.NewRecorder()
-			Handler(rec, req)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status=%d body=%q", rec.Code, rec.Body.String())
-			}
-			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
-				t.Fatalf("content-type=%q", ct)
-			}
-			if rec.Header().Get("Access-Control-Allow-Origin") != "*" {
-				t.Fatalf("cors=%q", rec.Header().Get("Access-Control-Allow-Origin"))
-			}
-			var raw map[string]any
-			if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
-				t.Fatalf("json: %v", err)
-			}
-			if len(raw) != 7 {
-				t.Fatalf("fields=%v", raw)
-			}
-			var body statusResp
-			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-				t.Fatal(err)
-			}
-			if body.Service != "fred" || body.APR != 8 || body.LockDays != 365 || body.TVL != "$0" || body.Status != "operational" {
-				t.Fatalf("payload=%+v", body)
-			}
-			if strings.Join(body.Assets, ",") != "USDC,USDT,DAI,OUSD" {
-				t.Fatalf("assets=%v", body.Assets)
-			}
-			stamp, err := time.Parse(time.RFC3339, body.ServerTime)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if d := time.Since(stamp); d < -time.Minute || d > time.Minute {
-				t.Fatalf("server_time skew %s", d)
-			}
-		})
+		}
 	}
 }
 
 func TestHandlerSurvivesWriteError(t *testing.T) {
-	defer func() {
-		if rec := recover(); rec != nil {
-			t.Fatalf("panic: %v", rec)
+	Handler(&errWriter{}, httptest.NewRequest(http.MethodPost, "/api/status", nil))
+}
+
+// Vercel serves a file before it looks at rewrites. With an index.html at the
+// root, `curl get.fred.cash | bash` would run a web page.
+func TestNothingShadowsTheInstaller(t *testing.T) {
+	if _, err := os.Stat("../public/index.html"); err == nil {
+		t.Fatal("public/index.html would be served instead of the installer")
+	}
+	b, err := os.ReadFile("../vercel.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Rewrites []struct {
+			Source, Destination string
+			Has                 []struct{ Type, Value string }
 		}
-	}()
-	Handler(&errWriter{}, httptest.NewRequest(http.MethodPost, "/api/status", strings.NewReader("{")))
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range cfg.Rewrites {
+		if r.Source != "/" {
+			continue
+		}
+		if len(r.Has) != 1 || r.Has[0].Value != "get.fred.cash" || r.Destination != "/install.sh" {
+			t.Fatalf("the first rule for / has to be the installer's, got %+v", r)
+		}
+		return
+	}
+	t.Fatal("no rule for /")
+}
+
+// "/:path*" looks like it covers everything, and on Vercel it doesn't match "/",
+// which is the page people sign on.
+func TestPolicyCoversTheHomePage(t *testing.T) {
+	b, err := os.ReadFile("../vercel.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Headers []struct {
+			Source  string
+			Headers []struct{ Key string }
+		}
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range cfg.Headers {
+		for _, h := range rule.Headers {
+			if h.Key == "Content-Security-Policy" {
+				if rule.Source != "/(.*)" {
+					t.Fatalf("the policy is set for %q, which leaves out the home page", rule.Source)
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("no content policy")
+}
+
+// The page can only reach endpoints the policy names.
+func TestPolicyAllowsEveryEndpointTheAppUses(t *testing.T) {
+	policy, err := os.ReadFile("../vercel.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile("../public/app/markets.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct{ RPC []string }
+	if err := json.Unmarshal(b, &cfg); err != nil || len(cfg.RPC) == 0 {
+		t.Fatalf("rpc=%v err=%v", cfg.RPC, err)
+	}
+	for _, u := range cfg.RPC {
+		host := strings.SplitN(strings.TrimPrefix(u, "https://"), "/", 2)[0]
+		if !strings.Contains(string(policy), "https://"+host) {
+			t.Errorf("%s is blocked by the content policy", u)
+		}
+	}
 }
 
 type errWriter struct{ h http.Header }

@@ -1,0 +1,153 @@
+/* A tide gauge: white enamel, cobalt figures, water that rises with risk.
+   Set in B612, drawn for aircraft instruments and served from here. */
+
+@font-face { font-family: B612; font-weight: 400; src: url(fonts/b612-400.woff2) format("woff2"); font-display: swap; }
+@font-face { font-family: B612; font-weight: 700; src: url(fonts/b612-700.woff2) format("woff2"); font-display: swap; }
+
+:root {
+  --enamel: #fbfcff;
+  --ink: #13205a;
+  --cobalt: #2145c4;
+  --water: #cbdcff;
+  --buoy: #ffc22e;
+  --flood: #b3211a;
+  --rail: clamp(6.5rem, 26vw, 21rem);
+  --top: 5.5rem;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+  min-height: 100vh;
+  background: var(--enamel);
+  color: var(--ink);
+  font: 400 1rem/1.6 B612, "Trebuchet MS", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the gauge ---- */
+
+.gauge { position: fixed; inset: var(--top) 0 0 0; pointer-events: none; }
+.gauge > * { position: absolute; }
+
+.water {
+  inset: auto 0 0 0;
+  height: 0;
+  background: var(--water);
+  transition: height .45s cubic-bezier(.2, .7, .2, 1);
+}
+.water.above { inset: calc(-1 * var(--top)) 0 auto 0; }
+/* The hard line stays in the margin: across the page it would strike through the words. */
+.water::after { content: ""; position: absolute; left: 0; top: 0; width: calc(var(--rail) - 1rem); height: 3px; background: var(--cobalt); }
+.water.above::after { top: auto; bottom: 0; }
+
+.scale { inset: 0 auto 0 0; width: var(--rail); }
+.tick { position: absolute; left: 0; width: 1.1rem; border-top: 2px solid var(--cobalt); }
+.tick.major { width: 2.1rem; border-top-width: 4px; }
+.tick span { position: absolute; left: 2.6rem; top: -.75em; font-size: .8125rem; line-height: 1.4; white-space: nowrap; }
+
+.mark { left: 0; width: var(--rail); display: grid; padding-left: 2.6rem; line-height: 1.25; transition: top .45s cubic-bezier(.2, .7, .2, 1); }
+.mark b { font-size: clamp(1.05rem, 2.2vw, 1.75rem); }
+.mark span { font-size: .8125rem; }
+.mark-now { transform: translateY(-50%); }
+.mark-now::before {
+  content: "";
+  position: absolute; left: .55rem; top: 50%;
+  width: 1.35rem; height: 1.35rem; margin-top: -.675rem;
+  border-radius: 50%;
+  background: var(--buoy);
+  border: 3px solid var(--ink);
+}
+.mark-now.lifted { transform: translateY(-100%); }
+.mark-now.lifted::before { top: 100%; }
+.mark-now.sunk { transform: none; }
+.mark-now.sunk::before { top: 0; }
+.mark-level { padding-top: .5rem; color: var(--flood); }
+.mark-level.above { transform: translateY(-100%); padding: 0 0 .5rem 2.6rem; }
+.mark-level.calm { color: var(--ink); }
+
+/* ---- the page ---- */
+
+header, main { position: relative; margin-left: var(--rail); padding: 0 clamp(1rem, 4vw, 3.5rem); }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.75rem; min-height: var(--top); }
+.name { position: absolute; right: 100%; width: var(--rail); padding-left: 1rem; font-size: 1.25rem; font-weight: 700; color: var(--ink); text-decoration: none; }
+nav { display: flex; gap: 1.5rem; }
+nav a { padding: .5rem 0; color: var(--ink); text-decoration: none; border-bottom: 3px solid transparent; }
+nav a:hover { border-color: var(--water); }
+nav a[aria-current] { font-weight: 700; border-color: var(--cobalt); }
+#connect { margin-left: auto; }
+
+main { max-width: calc(46rem + 7rem); padding-top: clamp(1.5rem, 7vh, 4.5rem); padding-bottom: 4rem; }
+
+.sentence { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .35em; font-size: clamp(1.7rem, 4.4vw, 3.1rem); font-weight: 700; line-height: 1.45; }
+.sentence input, .sentence select {
+  font: inherit; color: var(--cobalt);
+  background: transparent; border: 0; border-bottom: 4px solid var(--cobalt); border-radius: 0;
+  padding: 0; min-width: 2ch; max-width: 100%;
+}
+.sentence select { appearance: none; field-sizing: content; padding-right: .75em; background: no-repeat right .1em center / .45em url(chevron.svg); cursor: pointer; }
+.sentence select option { font-size: 1rem; }
+
+.slide { margin: 1.75rem 0 1.5rem; max-width: 30rem; }
+.slide label { display: block; margin-bottom: .35rem; }
+input[type="range"] { width: 100%; height: 2rem; accent-color: var(--cobalt); cursor: pointer; }
+
+.fact { max-width: 34rem; margin-top: .85rem; }
+.problem { max-width: 34rem; margin-top: 1.1rem; font-weight: 700; color: var(--flood); }
+.problem:empty { display: none; }
+#notice, #flight { max-width: 34rem; margin-bottom: 1.5rem; padding: .75rem 1rem; background: var(--buoy); border-radius: 6px; }
+#flight .row { margin-top: .75rem; }
+
+button { font: inherit; cursor: pointer; border-radius: 6px; }
+.go { margin-top: 1.75rem; padding: .85rem 1.5rem; font-weight: 700; color: #fff; background: var(--cobalt); border: 0; }
+.go:hover:not(:disabled) { background: var(--ink); }
+.go:disabled { cursor: not-allowed; color: var(--ink); background: transparent; box-shadow: inset 0 0 0 2px var(--ink); opacity: .65; }
+.quiet { padding: .5rem 1rem; color: var(--ink); background: var(--enamel); border: 2px solid var(--ink); }
+.quiet:hover:not(:disabled) { background: var(--water); }
+:focus-visible { outline: 3px solid var(--buoy); outline-offset: 3px; box-shadow: 0 0 0 3px var(--ink); }
+
+footer { max-width: 34rem; margin-top: 3.5rem; font-size: .875rem; }
+a { color: inherit; text-underline-offset: .2em; }
+
+/* ---- position ---- */
+
+.holding + .holding { margin-top: 3rem; }
+.holding h2 { font-size: clamp(1.35rem, 3vw, 2rem); line-height: 1.35; }
+.row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .75rem; margin-top: 1.25rem; }
+.row .go { margin-top: 0; }
+.change { margin-top: 1.25rem; font-weight: 700; font-size: 1.25rem; }
+.change input { width: 9ch; font: inherit; color: var(--cobalt); background: transparent; border: 0; border-bottom: 3px solid var(--cobalt); border-radius: 0; }
+
+/* ---- signing ---- */
+
+dialog { width: min(32rem, calc(100vw - 2rem)); margin: auto; padding: 1.75rem; color: inherit; background: var(--enamel); border: 4px solid var(--cobalt); border-radius: 12px; }
+dialog::backdrop { background: rgb(19 32 90 / .55); }
+dialog h2 { font-size: 1.35rem; line-height: 1.35; }
+#signing-steps { margin: 1.25rem 0; padding-left: 1.75rem; }
+#signing-steps li { padding: .35rem 0; }
+#signing-steps li::marker { font-weight: 700; }
+#signing-steps small { display: block; font-size: .875rem; }
+#signing-steps [data-state="failed"] small { color: var(--flood); font-weight: 700; }
+#wallets-list { display: grid; gap: .75rem; margin: 1.25rem 0; }
+
+@media (max-width: 40rem) {
+  .sentence .word { flex-basis: 100%; }
+  .sentence + .sentence { margin-top: .6rem; }
+  :root { --rail: 6.25rem; --top: 7.5rem; }
+  header { padding-top: .75rem; align-content: flex-start; gap: .25rem 1rem; }
+  nav { order: 3; width: 100%; gap: 1.1rem; }
+  .name { padding-top: 0; top: 1.15rem; font-size: 1.1rem; padding-left: .75rem; }
+  .tick span, .mark { padding-left: 0; }
+  .tick { width: .7rem; } .tick.major { width: 1.3rem; }
+  .tick span { left: 1.7rem; font-size: .75rem; }
+  .mark { padding-left: 1.9rem; }
+  .mark-now::before { left: .25rem; }
+  .mark-level.above { padding-left: 1.9rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .water, .mark { transition: none; }
+}

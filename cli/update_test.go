@@ -85,3 +85,59 @@ func TestInstallNoSudoReplacesBinaryAndKeepsLegacyAlias(t *testing.T) {
 		t.Fatalf("legacy link=%q", link)
 	}
 }
+
+func TestInstallKeepsABinaryThatIsItsOwnAlias(t *testing.T) {
+	dir := t.TempDir()
+	src, target := filepath.Join(dir, "download"), filepath.Join(dir, "interest")
+	for path, body := range map[string]string{src: "new-binary", target: "old-binary"} {
+		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := installNoSudo(src, target, target); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != "new-binary" {
+		t.Fatalf("after updating, the command is %q (%v)", got, err)
+	}
+}
+
+func TestVerifyDownload(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "download")
+	if err := os.WriteFile(path, []byte("hello\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const sum = "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03" // printf 'hello\n' | shasum -a 256
+	var body string
+	code := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(code)
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+
+	body = sum + "  fred.cash_darwin_arm64\n" + strings.Repeat("0", 64) + "  other\n"
+	if err := verifyDownload(path, "fred.cash_darwin_arm64", srv.URL); err != nil {
+		t.Fatalf("a good download was refused: %v", err)
+	}
+	if err := verifyDownload(path, "other", srv.URL); err == nil || !strings.Contains(err.Error(), "doesn't match") {
+		t.Fatalf("a bad download was accepted: %v", err)
+	}
+	if err := verifyDownload(path, "missing", srv.URL); err == nil {
+		t.Fatal("an unlisted file was accepted")
+	}
+	code = http.StatusNotFound
+	if err := verifyDownload(path, "fred.cash_darwin_arm64", srv.URL); err == nil {
+		t.Fatal("a release without checksums was accepted")
+	}
+}
+
+func TestLatestVersionReadsTheRedirect(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://github.com/mfmp17/interest/releases/tag/v0.4.0", http.StatusFound)
+	}))
+	defer srv.Close()
+	if got, err := latestVersion(srv.URL); err != nil || got != "0.4.0" {
+		t.Fatalf("got=%q err=%v", got, err)
+	}
+}

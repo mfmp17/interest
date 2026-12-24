@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>interest: borrow against BTC, or borrow BTC</title>
+<meta name="description" content="Put up BTC and borrow dollars, or put up dollars and borrow BTC. Your wallet signs, and nobody holds your keys.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/b612-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<!-- The gauge repeats in pictures what the text beside it says in words. -->
+<div class="gauge" aria-hidden="true">
+  <div class="water"></div>
+  <div class="scale"></div>
+  <div class="mark mark-now" hidden><b></b><span></span></div>
+  <div class="mark mark-level" hidden><b></b><span></span></div>
+</div>
+
+<header>
+  <a class="name" href="#borrow">interest</a>
+  <nav aria-label="Main">
+    <a href="#borrow">Borrow</a>
+    <a href="#lend">Lend</a>
+    <a href="#position">Your position</a>
+  </nav>
+  <button type="button" id="connect" class="quiet">Connect wallet</button>
+</header>
+
+<main>
+  <p id="notice" role="status" hidden></p>
+  <div id="flight" role="status" hidden>
+    <p id="flight-text"></p>
+    <p class="row">
+      <button type="button" class="quiet" id="flight-look">Look again</button>
+      <button type="button" class="quiet" id="flight-drop">It never went through</button>
+    </p>
+  </div>
+
+  <section id="view-borrow" aria-label="Borrow">
+    <form>
+      <p class="sentence">
+        <span class="word">Borrow</span>
+        <input id="borrow-amount" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Amount to borrow">
+        <select id="borrow-asset" aria-label="What to borrow">
+          <option value="USDC">USDC</option>
+          <option value="EURC">EURC</option>
+          <option value="BTC">BTC</option>
+        </select>
+      </p>
+      <p class="sentence">
+        <span class="word">against</span>
+        <input id="borrow-collateral" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Amount to put up as collateral">
+        <span id="borrow-collateral-name">BTC</span>
+      </p>
+      <p class="slide">
+        <label for="borrow-ltv" id="borrow-ltv-text"></label>
+        <input type="range" id="borrow-ltv" min="10" max="75" step="1">
+      </p>
+      <p id="borrow-danger" class="fact"></p>
+      <p id="borrow-cost" class="fact"></p>
+      <p class="problem" id="borrow-problem" role="alert"></p>
+      <p class="fact" id="borrow-empty" hidden><a href="#lend=0.1&amp;asset=BTC">Lend some yourself</a>, and you’d earn what borrowers pay.</p>
+      <button type="submit" class="go" id="borrow-go">Connect wallet</button>
+    </form>
+  </section>
+
+  <section id="view-lend" aria-label="Lend" hidden>
+    <form>
+      <p class="sentence">
+        <span class="word">Lend</span>
+        <input id="lend-amount" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Amount to lend">
+        <select id="lend-asset" aria-label="What to lend">
+          <option value="USDC">USDC</option>
+          <option value="EURC">EURC</option>
+          <option value="BTC">BTC</option>
+        </select>
+      </p>
+      <p id="lend-earn" class="fact"></p>
+      <p id="lend-exit" class="fact"></p>
+      <p id="lend-risk" class="fact"></p>
+      <p class="problem" id="lend-problem" role="alert"></p>
+      <button type="submit" class="go" id="lend-go">Connect wallet</button>
+    </form>
+  </section>
+
+  <section id="view-position" aria-label="Your position" hidden>
+    <div id="position-list"></div>
+  </section>
+
+  <footer>
+    <p>Loans live in <a id="contract" rel="noreferrer" target="_blank">Morpho’s contracts on Base</a>. We never hold your money or your keys, and we can’t reverse a transaction. BTC here is cbBTC, issued by Coinbase.</p>
+  </footer>
+</main>
+
+<dialog id="signing" aria-labelledby="signing-title">
+  <h2 id="signing-title"></h2>
+  <ol id="signing-steps"></ol>
+  <p id="signing-note" role="status"></p>
+  <div class="row">
+    <button type="button" class="go" id="signing-start">Start signing</button>
+    <button type="button" class="quiet" id="signing-close">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="wallets" aria-labelledby="wallets-title">
+  <h2 id="wallets-title">Which wallet?</h2>
+  <div id="wallets-list"></div>
+  <button type="button" class="quiet" id="wallets-close">Cancel</button>
+</dialog>
+
+<noscript>This page needs JavaScript to read the pool and talk to your wallet.</noscript>
+</body>
+</html>

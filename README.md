@@ -1,112 +1,92 @@
-# Fred — `fred.cash` CLI
+# interest
 
-Anonymous, no-accounts CLI. Users run one line on a Mac and they're connected:
+Borrow dollars or euros against BTC, or borrow BTC against dollars. Works from the terminal and the browser.
+
+```
+$ interest
+
+  BTC is $48,580. Live from Base, block 74,643,661.
+
+  Borrow dollars or euros against BTC
+    USDC     4.97% a year   $12.9M to borrow
+    EURC     1.16% a year   €405K to borrow
+
+  Borrow BTC against dollars
+    BTC      0.03% a year   none to borrow: nobody is lending BTC here yet
+
+  Lend
+    USDC     4.40% a year
+    ...
+```
+
+Loans live in [Morpho](https://morpho.org)'s contracts on Base. Your own wallet signs every step. There is no Fred server, no account, and nobody here ever holds your money or your keys.
+
+## Commands
+
+```
+interest                      today's rates, both ways
+interest borrow 5000          borrow dollars against BTC (add eurc for euros)
+interest borrow 0.1 btc       borrow BTC against dollars
+interest lend 1000            lend dollars and earn what borrowers pay
+interest position 0x…         what you owe, what you've lent, and when you'd be liquidated
+interest watch                tell you before a loan is liquidated
+interest repay                pay back a loan in the app
+interest withdraw             take out what you've lent, or your collateral
+interest app                  open the app
+```
+
+`borrow`, `lend`, `repay` and `withdraw` open the app on `127.0.0.1`, filled in and ready, because that's where your browser wallet can sign. The command itself never sees a key.
+
+For scripts: `interest rates --json`, and `interest watch --once`, which exits with 2 when a loan is in danger.
+
+The binary is installed as both `interest` and `fred.cash`.
+
+## The markets
+
+Three, and only these. They are pinned in [`cli/webapp/markets.json`](cli/webapp/markets.json), and `interest doctor` checks them against the chain.
+
+| Borrow | Against | Liquidated at | Morpho market |
+|---|---|---|---|
+| USDC | cbBTC | 86% | `0x9103c3b4…4191836` |
+| EURC | cbBTC | 86% | `0x67ebd84b…e95f049e` |
+| cbBTC | USDC | 86% | `0x5ffa12c8…ac2915b` |
+
+The app won't open a loan above 75%, so a small move can't liquidate it on day one. Past 90% lent out, Morpho's rate climbs every day, so the app also refuses any loan that would take a pool past that, except small ones (under 0.5% of the pool). Rates are set by supply and demand and are never fixed or guaranteed.
+
+Token approvals are for the exact amount, never unlimited. Each step is run against the chain before your wallet is asked to sign it, and counts as done only when the contract shows it. A step that might already be on its way is looked for, never sent again.
+
+## Layout
+
+```
+cli/            the command (Go)
+  webapp/       the app: plain HTML, CSS and JS with no dependencies, embedded in the command
+  pool.go       market maths for the command
+  webapp/pool.js  the same maths for the app, plus the bytes a wallet signs
+site/           what Vercel serves: the installer, and a copy of the app
+web/install.sh  source of the installer
+backend/        the first product, a custodial fixed-rate service. Closed. See backend/DEPLOY.md
+api/            an early API stub, unused
+```
+
+Edit the app in `cli/webapp`, then run `./sync-app.sh` to copy it to `site`. CI fails if they differ.
+
+## Develop
 
 ```bash
-curl -fsSL https://get.fred.cash | bash
-fred.cash
+cd cli
+go run . app                  # the app, on this computer
+INTEREST_RPC=https://… go run .   # use your own Base endpoint
+go test ./...
+node --test pool.test.mjs page.test.mjs
 ```
 
-## Architecture (as deployed)
+The Go tests and `pool.test.mjs` read the same on-chain snapshot, so the command and the app can't drift apart. `page.test.mjs` drives the real page in Chrome against a simulated Base, with a wallet that loses replies, forgets prompts and fails halfway.
 
-- **`get.fred.cash`** → Vercel → serves the install script (`install.sh`)
-- **`api.fred.cash`** → Railway persistent Go backend + watcher
-- **`fred.cash`** (apex) → a separate Vercel project (the Plinko game), untouched
-- **binaries** → GitHub Releases on `mfmp17/interest` (arm64 + Intel)
-- **DNS** → Namecheap (two A records → Vercel), no Cloudflare
-
-```
-get.fred.cash ───► Vercel project "site" ───► install.sh
-api.fred.cash ───► Railway "fred-backend" ──► API + Base watcher + volume
-fred.cash (apex) ─► Vercel project "fred-cash" (Plinko game — separate)
-```
-
-## What's in this repo
-
-```
-fred/
-├── cli/main.go         # the `fred.cash` command (Go, single static binary)
-├── backend/            # persistent custodial API, watcher, payouts, state
-├── web/install.sh      # source of the installer (edit here)
-├── site/               # the Vercel deployment unit
-│   ├── vercel.json     # host-based routing (see below)
-│   └── public/install.sh   # installer served at get.fred.cash
-├── build.sh            # cross-compiles CLI for arm64 + amd64 -> ./dist
-├── dist/               # release binaries (uploaded to GitHub Releases)
-├── README.md           # this file
-└── DEPLOY.md           # step-by-step deploy / update guide
-```
-
-### How routing works (`site/vercel.json`)
-
-One Vercel project ("site") owns both subdomains. Rewrites route by host/path:
-
-- `get.fred.cash/`         → `/install.sh`  (host-based rewrite)
-- `get.fred.cash/interest` → `/install.sh`  (alias, still works)
-
-`api.fred.cash` is not routed through this Vercel project; it points to Railway.
-
-The `install.sh` served at `get.fred.cash` is served as `text/plain` so
-`curl … | bash` works.
-
-## Local dev / testing
+`fork.test.mjs` runs the exact transactions people sign against the real contracts, on a private copy of Base. It needs [Foundry](https://getfoundry.sh):
 
 ```bash
-# terminal 1 — run the standalone API
-cd backend && go build -o fred-backend . && PORT=8080 ./fred-backend
-
-# terminal 2 — point the CLI at local API and run it
-cd cli && go build -o fred.cash .
-INTEREST_API=http://localhost:8080 ./fred.cash
-INTEREST_API=http://localhost:8080 ./fred.cash status
+anvil --fork-url https://mainnet.base.org --port 8555 --chain-id 8453 --auto-impersonate
+FORK_RPC=http://127.0.0.1:8555 node --test fork.test.mjs
 ```
 
-The CLI defaults to `https://api.fred.cash` (see `apiBase()` in `cli/main.go`);
-override with the `INTEREST_API` env var during development.
-
-## Shipping a new CLI version
-
-```bash
-cd ~/fred
-./build.sh 0.3.0
-gh release create v0.3.0 \
-    dist/fred.cash_darwin_arm64 dist/fred.cash_darwin_amd64 \
-    dist/interest_darwin_arm64 dist/interest_darwin_amd64 \
-    --title v0.3.0 --notes "what changed"
-```
-
-The installer always pulls the `latest` release, so users re-running the curl
-line get the new binary automatically — no change to `install.sh` needed.
-
-## Updating the installer or backend
-
-```bash
-# edit web/install.sh, then sync + deploy:
-cp web/install.sh site/public/install.sh
-cd site && vercel --prod
-
-# deploy backend from the backend directory:
-cd backend && railway up --detach --service fred-backend
-```
-
-See `DEPLOY.md` for the full deploy story and troubleshooting.
-
-
-## Updating
-
-```bash
-fred.cash update
-```
-
-This downloads the latest GitHub Release asset for your Mac and keeps the legacy `interest` alias.
-
-## Operations and support
-
-```bash
-fred.cash doctor                 # API, treasury, scanner, receipt, deposit state
-fred.cash support                # redacted JSON support bundle
-fred.cash positions              # list local anonymous positions
-fred.cash use <position-id>      # select active position (prefix accepted)
-fred.cash receipt export [path]  # private backup containing claim tokens
-fred.cash receipt import <path>  # restore/merge a backup
-```
+To release, see [DEPLOY.md](DEPLOY.md).

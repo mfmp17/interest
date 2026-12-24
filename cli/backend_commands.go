@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,8 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	qrterminal "github.com/mdp/qrterminal/v3"
 )
 
 type receipt struct {
@@ -83,14 +82,6 @@ type txResp struct {
 	Asset  string `json:"asset"`
 }
 
-func deposit() {
-	if os.Getenv("INTEREST_LOCAL") != "" {
-		localDeposit()
-		return
-	}
-	backendDeposit()
-}
-
 func balance() {
 	if os.Getenv("INTEREST_LOCAL") != "" {
 		localBalance()
@@ -113,45 +104,6 @@ func withdraw() {
 		return
 	}
 	backendWithdraw()
-}
-
-func backendDeposit() {
-	fmt.Printf("\n%s%s Fred mainnet deposit %s\n\n", bold, cyan, reset)
-	if s, err := fetchStatus(); err == nil {
-		printTreasuryNotice(s)
-		fmt.Println()
-	}
-	amt := prompt("  Amount USDC to deposit: ")
-	if strings.TrimSpace(amt) == "" {
-		fmt.Println("  Cancelled.")
-		return
-	}
-
-	fmt.Printf("\n  %sChoose your yield:%s\n\n", bold, reset)
-	fmt.Printf("   %s[1] Classic 8%%%s  ·  stream over 365 days\n", green+bold, reset)
-	fmt.Printf("   %s[2] Instant 5%%%s  ·  cash now, principal locked\n", cyan+bold, reset)
-	choice := prompt("  Select [1/2]: ")
-	plan := planClassic
-	if strings.TrimSpace(choice) == "2" {
-		plan = planInstant
-	}
-
-	var out createDepositResp
-	err := apiJSON("POST", "/v1/deposits", map[string]string{"amount": amt, "asset": "USDC", "plan": plan}, &out, nil)
-	if err != nil {
-		fmt.Printf("\n%s✗ backend deposit failed:%s %v\n", "\033[31m", reset, err)
-		fmt.Printf("%s  If testing locally, run: INTEREST_API=http://localhost:8090 fred.cash deposit%s\n\n", dim, reset)
-		os.Exit(1)
-	}
-
-	saveReceipt(receipt{ID: out.Position.ID, Token: out.ClaimToken, Asset: out.Position.Asset, Plan: out.Position.Plan, DepositAddress: out.Position.DepositAddress, Network: out.Network, ChainID: out.ChainID, CreatedAt: time.Now().UTC().Format(time.RFC3339)})
-
-	fmt.Printf("\n  %sSend %s USDC on Base mainnet to:%s\n", bold, amt, reset)
-	fmt.Printf("  %sLess is accepted and earns immediately; send more anytime to top up.%s\n\n", dim, reset)
-	qrterminal.GenerateHalfBlock(out.DepositURI, qrterminal.L, os.Stdout)
-	fmt.Printf("\n  %s%s%s\n", cyan+bold, out.Position.DepositAddress, reset)
-	fmt.Printf("\n  %sReceipt saved locally. Do not delete ~/.interest/receipts.json%s\n", dim, reset)
-	fmt.Printf("  Run %sfred.cash balance%s after sending to watch confirmation.\n\n", cyan, reset)
 }
 
 func backendBalance() {
@@ -312,21 +264,39 @@ func receiptPath() string {
 	return filepath.Join(dir, "receipts.json")
 }
 
-func loadReceipts() receiptStore {
+func readReceipts() (receiptStore, error) {
 	var st receiptStore
 	b, err := os.ReadFile(receiptPath())
-	if err == nil {
-		_ = json.Unmarshal(b, &st)
+	if errors.Is(err, os.ErrNotExist) {
+		return st, nil
+	}
+	if err != nil {
+		return st, err
+	}
+	if err := json.Unmarshal(b, &st); err != nil {
+		return st, fmt.Errorf("%s can't be read, so it was left alone: %w", receiptPath(), err)
+	}
+	return st, nil
+}
+
+func loadReceipts() receiptStore {
+	st, err := readReceipts()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "\n  %v\n", err)
 	}
 	return st
 }
 
-func saveReceipt(r receipt) {
-	st := loadReceipts()
+// saveReceipt must succeed before anyone is told to send money: the claim
+// token in it is the only way to get a deposit back.
+func saveReceipt(r receipt) error {
+	st, err := readReceipts()
+	if err != nil {
+		return err
+	}
 	st.Active = r.ID
 	st.Receipts = append(st.Receipts, r)
-	b, _ := json.MarshalIndent(st, "", "  ")
-	_ = os.WriteFile(receiptPath(), b, 0o600)
+	return ExportReceiptStore(receiptPath(), st)
 }
 
 func activeReceipt() (receipt, bool) {
@@ -342,16 +312,17 @@ func activeReceipt() (receipt, bool) {
 	return receipt{}, false
 }
 
-func payoutAddress(p backendPosition) string {
-	def := p.DepositorAddress
-	if def == "" {
-		def = p.DepositAddress
+// payoutAddress has no default on purpose. The old one was whoever sent money
+// first, which could be an exchange or a stranger, and it was shown shortened,
+// which is what lookalike-address scams rely on.
+func payoutAddress(backendPosition) string {
+	to := prompt("  Send it to which address? Paste all of it: ")
+	if !isAddress(to) {
+		fmt.Println("  That isn't a full address, so nothing was sent.")
+		return ""
 	}
-	to := prompt(fmt.Sprintf("  Withdraw to address (enter = %s): ", short(def)))
-	if to == "" {
-		to = def
-	}
-	if strings.ToLower(prompt("  Confirm send to "+short(to)+"? [y/N] ")) != "y" {
+	fmt.Printf("\n  %s\n\n", to)
+	if strings.ToLower(prompt("  Check every character. Send to that address? [y/N] ")) != "y" {
 		fmt.Println("  Cancelled.")
 		return ""
 	}

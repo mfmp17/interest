@@ -3,7 +3,7 @@
 # Fred CLI installer
 #   curl -fsSL https://get.fred.cash | bash
 #
-# Installs the `fred.cash` command and keeps `interest` as a legacy alias.
+# Installs one binary under two names: `interest` and `fred.cash`.
 
 set -euo pipefail
 
@@ -53,11 +53,23 @@ else
 fi
 
 TMP="$(mktemp)"
+trap 'rm -f "$TMP" "$TMP.sums"' EXIT
 say "Downloading ${BINARY} (${ASSET_ARCH})..."
 if ! curl -fsSL "$URL" -o "$TMP"; then
   err "Download failed from $URL"
   err "Has a release been published yet? See https://github.com/${REPO}/releases"
-  rm -f "$TMP"
+  exit 1
+fi
+
+# --- check it before anything runs it, or sudo installs it ----------------------
+if ! curl -fsSL "https://github.com/${REPO}/releases/latest/download/SHA256SUMS" -o "$TMP.sums"; then
+  err "This release has no checksums to verify against, so nothing was installed."
+  exit 1
+fi
+WANT="$(awk -v f="$ASSET" '$2 == f || $2 == "*" f { print $1 }' "$TMP.sums")"
+GOT="$(shasum -a 256 "$TMP" | awk '{ print $1 }')"
+if [ -z "$WANT" ] || [ "$WANT" != "$GOT" ]; then
+  err "The download doesn't match its published checksum, so nothing was installed."
   exit 1
 fi
 
@@ -79,8 +91,6 @@ if [ -n "$USE_SUDO" ]; then
     USE_SUDO=""
     mkdir -p "$INSTALL_DIR"
     mv "$TMP" "${INSTALL_DIR}/${BINARY}"
-  else
-    rm -f "$TMP"
   fi
 else
   mkdir -p "$INSTALL_DIR"
@@ -89,7 +99,7 @@ fi
 
 install_legacy_alias
 ok "Installed ${BINARY} to ${INSTALL_DIR}/${BINARY}"
-ok "Legacy alias available as ${LEGACY_BINARY}"
+ok "Also available as ${LEGACY_BINARY}"
 
 # --- verify ------------------------------------------------------------------
 if ! "${INSTALL_DIR}/${BINARY}" version >/dev/null 2>&1; then
@@ -109,4 +119,4 @@ case ":$PATH:" in
 esac
 
 printf "\n"
-ok "Done. Run: ${c_cyan}${c_bold}${BINARY} deposit${c_reset}"
+ok "Done. Run: ${c_cyan}${c_bold}${LEGACY_BINARY}${c_reset}"
