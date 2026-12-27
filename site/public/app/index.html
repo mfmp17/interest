@@ -3,8 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>interest: borrow against BTC, or borrow BTC</title>
-<meta name="description" content="Put up BTC and borrow dollars, or put up dollars and borrow BTC. Your wallet signs, and nobody holds your keys.">
+<title>Borrow euros or dollars against Bitcoin | interest.fred.cash</title>
+<meta name="description" content="Put up Bitcoin and borrow euros or dollars, with no end date. If BTC falls far enough, your Bitcoin is sold. Live rates from Base. Your own wallet signs every step.">
+<link rel="canonical" href="https://interest.fred.cash/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://interest.fred.cash/">
+<meta property="og:site_name" content="interest.fred.cash">
+<meta property="og:title" content="Borrow euros or dollars against Bitcoin">
+<meta property="og:description" content="Your own wallet signs every step, and nobody else holds your keys. Live rates from Base.">
+<meta property="og:image" content="https://interest.fred.cash/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Borrow euros or dollars against BTC. Your own wallet signs. Nobody else holds your keys.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fbfcff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/b612-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -26,11 +38,14 @@
     <a href="#borrow">Borrow</a>
     <a href="#lend">Lend</a>
     <a href="#position">Your position</a>
+    <a href="how" class="wide">How it works</a>
   </nav>
-  <button type="button" id="connect" class="quiet">Connect wallet</button>
+  <button type="button" id="connect" class="quiet" disabled>Connect wallet</button>
 </header>
 
 <main>
+  <h1 class="unseen" id="heading">Borrow euros or dollars against Bitcoin</h1>
+  <p class="unseen" id="price"></p>
   <p id="notice" role="status" hidden></p>
   <div id="flight" role="status" hidden>
     <p id="flight-text"></p>
@@ -46,8 +61,8 @@
         <span class="word">Borrow</span>
         <input id="borrow-amount" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Amount to borrow">
         <select id="borrow-asset" aria-label="What to borrow">
-          <option value="USDC">USDC</option>
-          <option value="EURC">EURC</option>
+          <option value="EURC">euros</option>
+          <option value="USDC">dollars</option>
           <option value="BTC">BTC</option>
         </select>
       </p>
@@ -56,15 +71,20 @@
         <input id="borrow-collateral" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Amount to put up as collateral">
         <span id="borrow-collateral-name">BTC</span>
       </p>
+      <p id="borrow-means" class="fact aside"></p>
       <p class="slide">
         <label for="borrow-ltv" id="borrow-ltv-text"></label>
         <input type="range" id="borrow-ltv" min="10" max="75" step="1">
       </p>
       <p id="borrow-danger" class="fact"></p>
+      <p id="borrow-odds" class="fact"></p>
       <p id="borrow-cost" class="fact"></p>
+      <p id="borrow-other" class="fact" hidden></p>
       <p class="problem" id="borrow-problem" role="alert"></p>
-      <p class="fact" id="borrow-empty" hidden><a href="#lend=0.1&amp;asset=BTC">Lend some yourself</a>, and you’d earn what borrowers pay.</p>
-      <button type="submit" class="go" id="borrow-go">Connect wallet</button>
+      <p class="fact" id="borrow-help" hidden></p>
+      <p class="fact" id="borrow-empty" hidden>Morpho’s own app calls this an unverified market. <a href="#lend=0.1&amp;asset=BTC">Lend some yourself</a>, and you’d earn what borrowers pay once they come.</p>
+      <button type="submit" class="go" id="borrow-go" disabled>Loading</button>
+      <p class="fact newcomer">New to this? <a href="how">See how it works</a> and <a href="risks">what can go wrong</a> first.</p>
     </form>
   </section>
 
@@ -74,31 +94,45 @@
         <span class="word">Lend</span>
         <input id="lend-amount" inputmode="decimal" autocomplete="off" spellcheck="false" aria-label="Amount to lend">
         <select id="lend-asset" aria-label="What to lend">
-          <option value="USDC">USDC</option>
-          <option value="EURC">EURC</option>
+          <option value="USDC">dollars</option>
+          <option value="EURC">euros</option>
           <option value="BTC">BTC</option>
         </select>
       </p>
+      <p id="lend-means" class="fact aside"></p>
       <p id="lend-earn" class="fact"></p>
       <p id="lend-exit" class="fact"></p>
       <p id="lend-risk" class="fact"></p>
       <p class="problem" id="lend-problem" role="alert"></p>
-      <button type="submit" class="go" id="lend-go">Connect wallet</button>
+      <p class="fact" id="lend-help" hidden></p>
+      <button type="submit" class="go" id="lend-go" disabled>Loading</button>
+      <p class="fact newcomer">New to this? <a href="how#lend">See how it works</a> and <a href="risks">what can go wrong</a> first.</p>
     </form>
   </section>
 
   <section id="view-position" aria-label="Your position" hidden>
     <div id="position-list"></div>
+    <form id="look">
+      <label for="look-address">Look up any address, no wallet needed</label>
+      <p class="row">
+        <input id="look-address" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…">
+        <button type="submit" class="quiet">Look up</button>
+      </p>
+      <p class="problem" id="look-problem" role="alert"></p>
+      <p class="unseen" id="look-said" role="status"></p>
+    </form>
   </section>
 
   <footer>
-    <p>Loans live in <a id="contract" rel="noreferrer" target="_blank">Morpho’s contracts on Base</a>. We never hold your money or your keys, and we can’t reverse a transaction. BTC here is cbBTC, issued by Coinbase.</p>
+    <p>Loans live in <a id="contract" rel="noreferrer" target="_blank">Morpho’s contracts on Base</a>. This site charges nothing, never holds your money or your keys, and can’t reverse a transaction. It isn’t supervised by any financial authority, and no deposit guarantee covers what you put in.</p>
+    <p class="links"><a href="how">How it works</a> <a href="risks">What can go wrong</a> <a href="check">Check a loan</a> <a href="about">About and privacy</a></p>
   </footer>
 </main>
 
-<dialog id="signing" aria-labelledby="signing-title">
-  <h2 id="signing-title"></h2>
-  <ol id="signing-steps"></ol>
+<dialog id="signing" aria-labelledby="signing-title" aria-describedby="signing-terms">
+  <h2 id="signing-title" tabindex="-1" autofocus></h2>
+  <p id="signing-terms"></p>
+  <ol id="signing-steps" aria-live="polite"></ol>
   <p id="signing-note" role="status"></p>
   <div class="row">
     <button type="button" class="go" id="signing-start">Start signing</button>
@@ -109,7 +143,7 @@
 <dialog id="wallets" aria-labelledby="wallets-title">
   <h2 id="wallets-title">Which wallet?</h2>
   <div id="wallets-list"></div>
-  <button type="button" class="quiet" id="wallets-close">Cancel</button>
+  <button type="button" class="quiet" id="wallets-close">Close</button>
 </dialog>
 
 <noscript>This page needs JavaScript to read the pool and talk to your wallet.</noscript>

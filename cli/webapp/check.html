@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morpho liquidation checker for Bitcoin loans on Base | interest.fred.cash</title>
+<meta name="description" content="Paste a Base address to see its Morpho Bitcoin loan and the BTC price at which it would be liquidated. Nothing to connect and nothing to sign.">
+<link rel="canonical" href="https://interest.fred.cash/check">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://interest.fred.cash/check">
+<meta property="og:site_name" content="interest.fred.cash">
+<meta property="og:title" content="At what BTC price is this loan liquidated?">
+<meta property="og:description" content="Paste a Base address to check its Morpho Bitcoin loan. Nothing to connect and nothing to sign.">
+<meta property="og:image" content="https://interest.fred.cash/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Borrow euros or dollars against BTC. Your own wallet signs. Nobody else holds your keys.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fbfcff">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/b612-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+
+<div class="gauge" aria-hidden="true">
+  <div class="water" hidden></div>
+  <div class="scale"></div>
+  <div class="mark mark-now" hidden><b></b><span></span></div>
+  <div class="mark mark-level" hidden><b></b><span></span></div>
+</div>
+
+<header>
+  <a class="name" href="./">interest</a>
+  <nav aria-label="Main">
+    <a href="./#borrow">Borrow</a>
+    <a href="./#lend">Lend</a>
+    <a href="./#position">Your position</a>
+    <a href="how" class="wide">How it works</a>
+  </nav>
+</header>
+
+<main class="read">
+  <h1 class="sentence">At what BTC price is this loan liquidated?</h1>
+  <p>Paste the address a Bitcoin loan is in. You’ll see what it owes, how close it is, and the BTC price at which it can be closed. There’s nothing to connect and nothing to sign.</p>
+
+  <form id="look">
+    <label for="look-address">The loan’s address, on Base</label>
+    <p class="row">
+      <input id="look-address" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x…">
+      <button type="submit" class="go">Check it</button>
+    </p>
+    <p class="problem" id="look-problem" role="alert"></p>
+  </form>
+
+  <section>
+    <h2>Which loans it finds</h2>
+    <p>Loans in three Morpho pools on the Base network: cbBTC put up against USDC or EURC, and USDC put up against cbBTC. Variable-rate Bitcoin loans made in the Coinbase app are in the same dollar pool, so it finds those too. It can’t see fixed-rate loans, which Coinbase has offered since September 2026. They’re in a different contract.</p>
+    <p>If you opened the loan with your own wallet, it’s at that wallet’s address. A loan made in the Coinbase app sits in a separate wallet made for it, not at the address you’d normally receive money at. That app also shows the loan’s health.</p>
+  </section>
+
+  <section>
+    <h2>What the numbers mean</h2>
+    <p>The loan is shown as a share of the Bitcoin behind it. As BTC falls, that share grows. At 86% anyone can repay the loan and take Bitcoin worth the debt plus 4.4%. About a tenth of the Bitcoin is usually left. If the price drops fast, nothing may be left.</p>
+  </section>
+
+  <section>
+    <h2>If it’s close</h2>
+    <p>Repay some of the loan, or add Bitcoin. Either one moves the liquidation price further away. Do it wherever you opened the loan. If that was your own wallet, you can do it here, under <a href="./#position">Your position</a>.</p>
+    <p>Don’t wait for the last few percent. On 4 December 2026 the price these pools use fell 5% in two and a half minutes.</p>
+  </section>
+
+  <section>
+    <h2>Anyone can do this</h2>
+    <p>Loans on a public blockchain are public. Anyone who knows an address can see what it owes, and that includes yours. Nobody from Morpho or from this site will contact you first about your loan.</p>
+  </section>
+
+  <footer>
+    <p>This site charges nothing, never holds your money or your keys, and can’t reverse a transaction. It isn’t supervised by any financial authority, and no deposit guarantee covers what you put in.</p>
+    <p class="links"><a href="how">How it works</a> <a href="risks">What can go wrong</a> <a href="check" aria-current="page">Check a loan</a> <a href="about">About and privacy</a></p>
+  </footer>
+</main>
+
+</body>
+</html>

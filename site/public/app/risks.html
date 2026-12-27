@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What can go wrong when you borrow or lend | interest.fred.cash</title>
+<meta name="description" content="The honest list for anyone borrowing against Bitcoin or lending on Morpho: liquidations, rate jumps, waiting to withdraw, frozen tokens and fake pages, with real figures.">
+<link rel="canonical" href="https://interest.fred.cash/risks">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://interest.fred.cash/risks">
+<meta property="og:site_name" content="interest.fred.cash">
+<meta property="og:title" content="What can go wrong when you borrow against Bitcoin">
+<meta property="og:description" content="The honest list, worst and likeliest first, with real figures.">
+<meta property="og:image" content="https://interest.fred.cash/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Borrow euros or dollars against BTC. Your own wallet signs. Nobody else holds your keys.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fbfcff">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/b612-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+
+<div class="gauge" aria-hidden="true">
+  <div class="water" hidden></div>
+  <div class="scale"></div>
+  <div class="mark mark-now" hidden><b></b><span></span></div>
+  <div class="mark mark-level" hidden><b></b><span></span></div>
+</div>
+
+<header>
+  <a class="name" href="./">interest</a>
+  <nav aria-label="Main">
+    <a href="./#borrow">Borrow</a>
+    <a href="./#lend">Lend</a>
+    <a href="./#position">Your position</a>
+    <a href="how" class="wide">How it works</a>
+  </nav>
+</header>
+
+<main class="read">
+  <h1 class="sentence">What can go wrong</h1>
+  <p>You can lose everything you put in here, whether you borrow or lend. In each group, the worst and likeliest come first. The figures are from 26 December 2026, read from Base, Morpho’s data service and Coinbase’s price history.</p>
+
+  <section>
+    <h2>If you borrow</h2>
+    <h3>BTC falls, and your Bitcoin is sold</h3>
+    <p>If your loan passes 86% of what your Bitcoin is worth, anyone can repay it, all at once, and take Bitcoin worth the debt plus 4.4%. You usually keep about a tenth of your Bitcoin. If the price drops fast, you can be left with nothing. Nobody warns you first, and nobody can undo it.</p>
+    <p>More than 30,000 borrowers have been liquidated in the dollar pool since October 2024, about 11,000 of them between 3 and 5 December 2026. On 3 December, a loan opened at 75% hit its limit in about 12 hours, and one at 60% two days later. One at 50% survived. That doesn’t make 50% safe: left alone, more than a third of those opened since 2020 would have been liquidated within a year.</p>
+    <h3>The loan grows by itself</h3>
+    <p>Interest is added to what you owe every second, so the price at which your loan is closed keeps moving closer, even if BTC stands still. At 5% a year, a loan opened at 75% reaches the limit in under three years with no fall at all.</p>
+    <h3>You can’t top up in time</h3>
+    <p>Keep some spare cbBTC, or more of the coin you borrowed, in the same wallet on Base, with a little ETH for the fee. Dollars (USDC) can’t repay a loan in euros (EURC). Money from a bank can take three business days to reach an exchange, and card purchases can be held for 72 hours.</p>
+    <h3>Your rate jumps</h3>
+    <p>If the pool empties, the rate can quadruple in under a minute. It then doubles about every five days for as long as the pool stays empty. On 3 December 2026 the dollar rate went from 5% to 20% a year in about 30 seconds, and began falling within minutes. The euro pool is small, so its jumps last longer: from 13 to 17 November 2026 euros cost between 8% and 16% a year.</p>
+    <h3>You borrow one currency and need another</h3>
+    <p>If you borrow euros and swap them for dollars, you still owe euros. In 2026 one euro has cost between $1.07 and $1.20, so paying it back can cost more than the lower rate saved you. It works the other way round too: someone in Europe who borrowed dollars on 26 December 2025 owed 10% more in euros a year later, before interest. In the euro pool, a stronger euro also brings your loan closer to its limit, even if BTC’s dollar price stands still.</p>
+  </section>
+
+  <section>
+    <h2>If you lend</h2>
+    <h3>You can’t withdraw when you want</h3>
+    <p>You can only take out money that isn’t lent out. On 4 December 2026 the dollar pool, with $1.15 billion in it, was down to $42 free, and it had under $100,000 for about 30 seconds. On 9 July 2026 the euro pool had €34.67 free for about two hours. It could be worse next time, and nobody has to fill the gap. Two firms, Steakhouse and Gauntlet, supply about 90% of the dollar pool. Steakhouse alone supplies about 70% of the euro pool.</p>
+    <h3>A crash outruns everyone</h3>
+    <p>If loans can’t be closed in time, the lenders still in that pool share the loss, and nothing insures it. Big lenders can leave in seconds, before a loss is recorded, and the rest then carry more of it. So far those losses come to less than a cent. If BTC fell 40% in a single step, dollar lenders would lose about 3% of what they lent. At 50% it would be about 12%. That’s an estimate from today’s loans.</p>
+    <h3>It pays less than today</h3>
+    <p>In 2026 lending dollars has paid as little as 3.3% a year, and lending euros as little as 0.4%. Over the year to 26 December they averaged 4.4% and 2.4%. That’s the past, not a promise. Morpho takes no fee from these pools today, but its owners can switch on one of up to a quarter of the interest, without notice, and it would come out of what you earn. Its community is being asked whether to start one.</p>
+  </section>
+
+  <section>
+    <h2>Whichever you do</h2>
+    <h3>Someone copies this page</h3>
+    <p>A fake copy can ask you to sign something that hands your loan or your money to someone else, while your wallet shows Morpho’s real address. Type <b>interest.fred.cash</b> yourself. Before you sign, check that the amount is the one this page shows. The only contract this site asks you to let move your tokens, or sends them to, is Morpho’s: <span class="address">0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb</span>. If your wallet shows “onBehalf” or “receiver”, that must be your own address. If any of that is different, reject it. This site never asks for a recovery phrase.</p>
+    <h3>cbBTC stops being worth one Bitcoin</h3>
+    <p>The pools count one cbBTC as exactly one BTC, one USDC as exactly one dollar and one EURC as exactly one euro. If one of them lost value, the pools wouldn’t notice. Loans would still look healthy, and lenders could lose much of what they lent.</p>
+    <h3>Coinbase or Circle freezes something</h3>
+    <p>Coinbase can pause cbBTC, block an address or change how the token works. In November 2026 it blocked 5,173 addresses on Base, and on 27 December all of them were still blocked. Circle can do the same with USDC and EURC. Your money would be stuck unless they undid it. If cbBTC were paused, nobody could add it, take it out or liquidate a loan, so lenders could be left with the loss.</p>
+    <h3>Base stops, or your payment doesn’t get through</h3>
+    <p>It stopped for almost two hours on 25 June 2026, again the next day, and for 33 minutes in August 2025. It can also choke. On 31 January 2026, by its own account, only about one in five transactions went through for over an hour. Until yours does you can’t repay, add or withdraw, and you get no extra time afterwards.</p>
+    <h3>A price is wrong or late</h3>
+    <p>The pools trust Chainlink’s BTC price and don’t check how old it is.</p>
+    <h3>There’s a flaw in the code</h3>
+    <p>Morpho’s lending contract has had <a href="https://github.com/morpho-org/morpho-blue/tree/main/audits" rel="noreferrer">three independent security reviews</a> and <a href="https://github.com/morpho-org/morpho-blue/tree/main/certora" rel="noreferrer">mathematical checks</a>. That doesn’t rule out a flaw, and a flaw could cost you everything. Nobody can change or pause it, not even Morpho, so nobody could step in either. This site is new, and has had no outside audit.</p>
+    <h3>You lose your keys</h3>
+    <p>If you lose your wallet’s recovery phrase, you lose the Bitcoin behind your loan and anything you’ve lent. Nobody can reset it.</p>
+    <h3>Tax</h3>
+    <p>Swapping Bitcoin for cbBTC, or having it sold in a liquidation, may count as a sale where you live. Find out before you start.</p>
+  </section>
+
+  <section>
+    <h2>If you borrow BTC against dollars</h2>
+    <p>Everything turns around: it’s a rise in BTC that gets you liquidated, and a rise has no ceiling. Left alone, half of the 50% loans opened since 2020 would have been liquidated within a year. Apart from one tiny test loan in July 2026 nobody has borrowed in that pool, so nobody knows how it behaves under stress. Morpho’s own app calls it an unverified market. All of that matters just as much if you lend BTC here.</p>
+  </section>
+
+  <section>
+    <h2>What this site does about it</h2>
+    <ul>
+      <li>It won’t offer a loan above 75% of your collateral. If BTC moves while you’re signing, the loan can open a little above that. Liquidation is at 86%.</li>
+      <li>It shows how loans of the size you pick would have fared since 2020.</li>
+      <li>It asks for permission to move only the amount shown, never an unlimited one. To repay everything it asks for 0.01% more, which covers the interest added while you sign.</li>
+      <li>It tests every step against the contract, and checks the price and the rate again, before your wallet asks you to sign.</li>
+      <li>It turns down any loan over half a percent of a pool that would leave more than 90% of it lent out, where the rate climbs every day.</li>
+    </ul>
+    <p>None of that makes a loan safe. Only put up Bitcoin you could afford to lose.</p>
+  </section>
+
+  <p class="row"><a class="go" href="./#borrow">Open the app</a> <a class="quiet" href="how">How it works</a></p>
+
+  <footer>
+    <p>This site charges nothing, never holds your money or your keys, and can’t reverse a transaction. It isn’t supervised by any financial authority, and no deposit guarantee covers what you put in.</p>
+    <p class="links"><a href="how">How it works</a> <a href="risks" aria-current="page">What can go wrong</a> <a href="check">Check a loan</a> <a href="about">About and privacy</a></p>
+  </footer>
+</main>
+
+</body>
+</html>

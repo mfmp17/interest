@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About this site, and what it knows about you | interest.fred.cash</title>
+<meta name="description" content="What interest.fred.cash does and doesn’t do, what it costs, what has been checked, how to ask a question, and what happens to your data.">
+<link rel="canonical" href="https://interest.fred.cash/about">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://interest.fred.cash/about">
+<meta property="og:site_name" content="interest.fred.cash">
+<meta property="og:title" content="About interest.fred.cash">
+<meta property="og:description" content="What it does and doesn’t do, what it costs, and what it knows about you.">
+<meta property="og:image" content="https://interest.fred.cash/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Borrow euros or dollars against BTC. Your own wallet signs. Nobody else holds your keys.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fbfcff">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/b612-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+
+<div class="gauge" aria-hidden="true">
+  <div class="water" hidden></div>
+  <div class="scale"></div>
+  <div class="mark mark-now" hidden><b></b><span></span></div>
+  <div class="mark mark-level" hidden><b></b><span></span></div>
+</div>
+
+<header>
+  <a class="name" href="./">interest</a>
+  <nav aria-label="Main">
+    <a href="./#borrow">Borrow</a>
+    <a href="./#lend">Lend</a>
+    <a href="./#position">Your position</a>
+    <a href="how" class="wide">How it works</a>
+  </nav>
+</header>
+
+<main class="read">
+  <h1 class="sentence">About this site</h1>
+  <p>interest.fred.cash helps your own wallet use three lending pools on Morpho. It reads public numbers from the Base network and prepares transactions that your wallet signs. It doesn’t lend, doesn’t hold your tokens or your keys, and can’t reverse a transaction.</p>
+  <p>It isn’t run or endorsed by Morpho, Base, Coinbase or Circle. It isn’t authorised or supervised by any financial authority, and what you put in isn’t covered by a deposit guarantee or an investor compensation scheme.</p>
+
+  <section>
+    <h2>What it costs, and who gets paid</h2>
+    <p>Nothing is paid to this site today. Borrowers pay interest to the people who lend, and everyone pays Base’s network fee. If this site ever charges a fee, you’ll see the amount before you sign.</p>
+  </section>
+
+  <section>
+    <h2>What has been checked</h2>
+    <p>Loans live in Morpho’s contract, which has had <a href="https://github.com/morpho-org/morpho-blue/tree/main/audits" rel="noreferrer">three independent security reviews</a>. They cover that contract, not this site.</p>
+    <p>This site is new and has had no outside audit. Its <a href="https://github.com/mfmp17/interest" rel="noreferrer">source code</a> is public and uses no outside code libraries. It’s tested automatically on GitHub every time it changes.</p>
+  </section>
+
+  <section>
+    <h2>Questions and problems</h2>
+    <p>Ask on <a href="https://github.com/mfmp17/interest/issues" rel="noreferrer">GitHub</a>, where anyone can read it, so leave out anything private. Nobody from this site will ever message you first, or ask for a recovery phrase, a key or a payment.</p>
+  </section>
+
+  <section id="privacy">
+    <h2>What it knows about you</h2>
+    <p>There are no accounts, no cookies, no visitor tracking and no advertising.</p>
+    <ul>
+      <li><b>When you open a page</b>, your browser gets it from Vercel, the company that hosts the site, and asks a public Base endpoint for today’s numbers. Both see your IP address. Vercel keeps short-lived logs, which are never matched to wallets.</li>
+      <li><b>When you connect a wallet or look up an address</b>, your browser sends that address to the same endpoint, to read its balances and loans, and again every 15 seconds while the page is open. If you connected before, the app reconnects and does this as soon as you come back. Before each step it also sends the step itself, with the amount, to test it. If the first endpoint doesn’t answer, it tries the next. They’re run by Coinbase, Allnodes (PublicNode), Tenderly and dRPC.</li>
+      <li><b>In your browser only</b>, the site remembers which wallet you used last, and any step still on its way. Clearing the site’s data removes both. The address you look up and the amounts you type become part of the page’s address, so they stay in your browser’s history.</li>
+      <li><b>On the blockchain</b>, what you sign is public and permanent. Nobody can delete it.</li>
+    </ul>
+    <p>Their own policies: <a href="https://vercel.com/legal/privacy-notice" rel="noreferrer">Vercel</a>, <a href="https://docs.base.org/privacy-policy" rel="noreferrer">Base</a>, <a href="https://www.publicnode.com/privacy" rel="noreferrer">PublicNode</a>, <a href="https://tenderly.co/privacy-policy" rel="noreferrer">Tenderly</a>, <a href="https://drpc.org/privacy-policy" rel="noreferrer">dRPC</a>.</p>
+  </section>
+
+  <section>
+    <h2>If this site disappears</h2>
+    <p>Your loan doesn’t. It’s in Morpho’s contracts, and you can manage euro and dollar loans with the same wallet at <a href="https://app.morpho.org/portfolio" rel="noreferrer">app.morpho.org</a>. The BTC pool doesn’t show there. For that one, follow <a href="https://docs.morpho.org/get-started/resources/apps/market/#alternative-access-to-morpho-blue" rel="noreferrer">Morpho’s guide to using its contract directly</a>.</p>
+  </section>
+
+  <footer>
+    <p class="links"><a href="how">How it works</a> <a href="risks">What can go wrong</a> <a href="check">Check a loan</a> <a href="about" aria-current="page">About and privacy</a></p>
+  </footer>
+</main>
+
+</body>
+</html>

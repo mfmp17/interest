@@ -12,6 +12,9 @@ backend/fred-backend
 # OS junk
 .DS_Store
 
+# the alerts' list of people
+watches.json*
+
 # vercel
 .vercel
 node_modules/

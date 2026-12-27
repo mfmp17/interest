@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -87,6 +89,63 @@ func TestPolicyCoversTheHomePage(t *testing.T) {
 		}
 	}
 	t.Fatal("no content policy")
+}
+
+// A file the app needs and Vercel doesn't route is a dead app, and only in production.
+func TestEveryAppFileIsServed(t *testing.T) {
+	b, err := os.ReadFile("../vercel.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Rewrites []struct {
+			Source, Destination string
+			Has                 []any
+		}
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	param := regexp.MustCompile(`:([a-z]+)(\(.*\))?`)
+	reaches := func(url, file string) bool {
+		for _, r := range cfg.Rewrites {
+			if len(r.Has) > 0 {
+				continue // the installer's
+			}
+			name := param.FindStringSubmatch(r.Source)
+			if name == nil {
+				if r.Source == url {
+					return r.Destination == file
+				}
+				continue
+			}
+			pattern := name[2]
+			if pattern == "" {
+				pattern = "([^/]+)"
+			}
+			if m := regexp.MustCompile("^" + strings.Replace(r.Source, name[0], pattern, 1) + "$").FindStringSubmatch(url); m != nil {
+				return strings.Replace(r.Destination, ":"+name[1], m[1], 1) == file
+			}
+		}
+		return false
+	}
+	err = filepath.WalkDir("../public/app", func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) == ".txt" {
+			return err
+		}
+		file := strings.TrimPrefix(filepath.ToSlash(path), "../public")
+		url := strings.TrimPrefix(file, "/app")
+		if name, page := strings.CutSuffix(url, ".html"); page {
+			url = map[bool]string{true: "/", false: name}[name == "/index"]
+		}
+		if !reaches(url, file) {
+			t.Errorf("%s isn't served at %s", file, url)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // The page can only reach endpoints the policy names.

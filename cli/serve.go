@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path"
 	"runtime"
 	"strings"
 	"time"
@@ -57,7 +58,17 @@ func appHandler(urls func(poolConfig) []string) (http.Handler, error) {
 		return nil, err
 	}
 	cfg.RPC = urls(cfg)
-	markets, err := json.Marshal(cfg)
+	// The page's own settings pass through untouched, with this computer's endpoints put in.
+	raw, err := webapp.ReadFile("webapp/markets.json")
+	if err != nil {
+		return nil, err
+	}
+	var settings map[string]any
+	if err := json.Unmarshal(raw, &settings); err != nil {
+		return nil, err
+	}
+	settings["rpc"] = cfg.RPC
+	markets, err := json.Marshal(settings)
 	if err != nil {
 		return nil, err
 	}
@@ -90,6 +101,10 @@ func appHandler(urls func(poolConfig) []string) (http.Handler, error) {
 			head.Set("Content-Type", "application/json")
 			_, _ = w.Write(markets)
 			return
+		}
+		if r.URL.Path != "/" && path.Ext(r.URL.Path) == "" { // /how is how.html, as it is online
+			r = r.Clone(r.Context())
+			r.URL.Path += ".html"
 		}
 		static.ServeHTTP(w, r)
 	}), nil

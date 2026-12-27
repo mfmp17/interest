@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How borrowing against Bitcoin works | interest.fred.cash</title>
+<meta name="description" content="What happens to your Bitcoin when you borrow euros or dollars against it, what it costs, when you’d lose it, and what you need to start on Base.">
+<link rel="canonical" href="https://interest.fred.cash/how">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://interest.fred.cash/how">
+<meta property="og:site_name" content="interest.fred.cash">
+<meta property="og:title" content="How borrowing against Bitcoin works">
+<meta property="og:description" content="What it costs, when you’d lose your Bitcoin, and what you need to start.">
+<meta property="og:image" content="https://interest.fred.cash/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Borrow euros or dollars against BTC. Your own wallet signs. Nobody else holds your keys.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fbfcff">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/b612-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+
+<div class="gauge" aria-hidden="true">
+  <div class="water" hidden></div>
+  <div class="scale"></div>
+  <div class="mark mark-now" hidden><b></b><span></span></div>
+  <div class="mark mark-level" hidden><b></b><span></span></div>
+</div>
+
+<header>
+  <a class="name" href="./">interest</a>
+  <nav aria-label="Main">
+    <a href="./#borrow">Borrow</a>
+    <a href="./#lend">Lend</a>
+    <a href="./#position">Your position</a>
+    <a href="how" class="wide" aria-current="page">How it works</a>
+  </nav>
+</header>
+
+<main class="read">
+  <h1 class="sentence">Put up Bitcoin. Take out euros or dollars. If BTC falls too far, your Bitcoin is sold.</h1>
+  <p>Your Bitcoin goes into a lending contract on the Base network, not to us. The euros or dollars come from other people who lend them there. While you borrow, the loan has to stay under 86% of what your Bitcoin is worth. Past that your Bitcoin can be taken, even though it’s still worth more than you owe. That’s the part to understand before anything else, so try it.</p>
+
+  <section id="try" hidden>
+    <h2>What if BTC falls?</h2>
+    <p id="example"></p>
+    <p class="slide">
+      <label for="fall" id="fall-text"></label>
+      <input type="range" id="fall" min="0" max="60" step="1" value="0">
+    </p>
+    <p id="fall-result" role="status"></p>
+  </section>
+
+  <section id="past" hidden>
+    <h2>Smaller loans survive bigger falls</h2>
+    <p>Take a loan opened on any day since 2020 and left alone. This is how often it would have been liquidated. Only loans old enough to have had the full 90 days, or the full year, are counted.</p>
+    <table>
+      <thead><tr><th scope="col">Loan, as a share of your Bitcoin</th><th scope="col">Within 90 days</th><th scope="col">Within a year</th></tr></thead>
+      <tbody id="past-rows"></tbody>
+    </table>
+    <p class="aside">Worked out from Coinbase’s daily BTC prices up to <span id="past-to"></span>. It’s what happened, not a forecast. Of the 50% loans too new for the last column, more than half had already been liquidated by 25 December 2026, nearly all of them that month.</p>
+  </section>
+
+  <section>
+    <h2>What you do</h2>
+    <ol>
+      <li>Connect your own wallet. This site never sees its keys.</li>
+      <li>Choose how much to borrow and how much Bitcoin to put up. The most you can choose is 75% of its value. Even at half, one loan in three opened since 2020 would have been liquidated within a year.</li>
+      <li>Sign three times: to let Morpho move that exact amount of Bitcoin, to put it in, and to borrow. Each step is tested against the contract before your wallet asks.</li>
+      <li>The euros or dollars are in your wallet seconds later.</li>
+      <li>Pay back any part, any day. There’s no end date and nothing extra for paying early. Then take your Bitcoin out. Interest you don’t pay is added to the loan, and that alone can take it to the limit: at 5% a year, a 75% loan gets there in under three years even if BTC doesn’t move.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>What it costs</h2>
+    <p><b>Interest.</b> <span data-live hidden>Right now euros cost <b data-rate="borrow EURC"></b> a year and dollars <b data-rate="borrow USDC"></b>. </span>Supply and demand set the rate, and it can change at any moment. In the year to 26 December 2026 it averaged 2.8% for euros and 5.0% for dollars. It also went as high as 15.9% for euros, in November, and 22.1% for dollars.</p>
+    <p><b>Network fees.</b> Opening a loan costs less than a cent on a quiet day. In the crash of 4 December 2026 the fee was over 200 times higher: about $1.10 to open and close a loan.</p>
+    <p><b>This site.</b> Nothing. If that ever changes, you’ll see the fee before you sign.</p>
+  </section>
+
+  <section id="start">
+    <h2>What you need to start</h2>
+    <p>Three things, all on the Base network: a wallet, the token you’re putting up, and a little ETH for fees.</p>
+    <p>BTC here means <b>cbBTC</b>, a token made by Coinbase, which says it holds one Bitcoin for each. Dollars are <b>USDC</b> and euros are <b>EURC</b>, both made by a company called Circle.</p>
+
+    <h3>1. A wallet</h3>
+    <p>On a computer, add <a href="https://metamask.io/download" rel="noreferrer">MetaMask</a> or <a href="https://rabby.io" rel="noreferrer">Rabby</a> to your browser. On a phone, install <a href="https://metamask.io/download" rel="noreferrer">MetaMask</a>, <a href="https://phantom.com/download" rel="noreferrer">Phantom</a> or <a href="https://www.coinbase.com/wallet" rel="noreferrer">Coinbase Wallet</a>, and open this site inside that app’s own browser. Use these links. Searching for a wallet turns up copies that steal money.</p>
+    <p>Write the recovery phrase on paper. Never type it into a website, this one included. Then copy your address. It starts with 0x.</p>
+
+    <h3>2. Your Bitcoin, turned into cbBTC</h3>
+    <details>
+      <summary>It’s on Coinbase</summary>
+      <p>This is the cheapest way. Choose to send Bitcoin, paste your 0x address, and pick <b>Base</b> as the network. It arrives in your wallet as cbBTC, one for one. Coinbase shows any fee before you confirm. Send a small amount first.</p>
+      <p>In the EU, above €1,000, you’ll be asked to show that the wallet is yours.</p>
+      <p>The usual mistake is picking another network, such as Ethereum. The cbBTC isn’t lost, but this site can’t use it. Coinbase explains the steps in <a href="https://help.coinbase.com/en/coinbase/trading-and-funding/sending-or-receiving-cryptocurrency/coinbase-wrapped-btc" rel="noreferrer">its help pages</a>. It can’t be sent or received in Canada, Japan or Georgia.</p>
+    </details>
+    <details>
+      <summary>It’s on Kraken, Binance or another exchange</summary>
+      <p>We looked through the public lists of fourteen other big exchanges on 26 December 2026 and found none that would send you cbBTC. So send your Bitcoin on the <b>Bitcoin</b> network to your own Coinbase account, which takes about 20 to 30 minutes. If you don’t have an account yet, open one first. Coinbase will check your identity. Then follow the Coinbase steps above.</p>
+      <p>Don’t withdraw BTC straight to your 0x address. Binance and Kraken would send you a different token that doesn’t work here.</p>
+    </details>
+    <details>
+      <summary>It’s in a hardware wallet</summary>
+      <p>Send it on the <b>Bitcoin</b> network to your own Coinbase account, then follow the Coinbase steps above.</p>
+      <p>To do it without Coinbase, send the Bitcoin to your MetaMask wallet’s own Bitcoin address, then swap it there for cbBTC on Base. On 27 December 2026 MetaMask’s quote for 0.1 BTC came to 1.2% less, and promised no worse than 1.6% less. Try a small amount first. Before you confirm, check the token’s address: <span class="address">0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf</span></p>
+      <p>You can keep the hardware wallet and <a href="https://support.metamask.com/more-web3/wallets/hardware-wallet-hub/" rel="noreferrer">connect it to MetaMask</a> on a computer. Never type its recovery phrase into anything.</p>
+    </details>
+
+    <h3>3. A little ETH for fees</h3>
+    <p>About 0.003 ETH on Base, around $5, pays for a great many steps on a quiet day and still lets you act on a very bad one. Coinbase, Kraken and Binance can all send ETH on Base. MetaMask can usually take the fee in cbBTC or USDC instead, but not in EURC, so bring ETH if you’re borrowing euros.</p>
+
+    <h3 id="lend">If you want to lend</h3>
+    <p>You don’t need any Bitcoin. Under <a href="./#lend">Lend</a>, type an amount and sign twice: once to let Morpho move it, and once to lend it. Interest adds up by itself. To take your money out, open <a href="./#position">Your position</a> and press Withdraw. You can take out whatever isn’t lent out at that moment.</p>
+    <p>You need USDC or EURC on Base. Coinbase can send both. Kraken sends USDC on Base for 1 USDC, but not EURC. If your USDC is on another network, <a href="https://bridge.usdc.com" rel="noreferrer">Circle’s own bridge</a> moves it, and Circle charges nothing for a standard transfer.</p>
+  </section>
+
+  <section id="bank">
+    <h2>Getting the money into a bank account</h2>
+    <p>Send the EURC or USDC, on the Base network, to an exchange that takes it. Sell it there, and withdraw to your bank. Coinbase takes both on Base. Kraken takes USDC on Base, but not EURC. Send a small amount first, and check that both sides say Base.</p>
+  </section>
+
+  <section id="repay">
+    <h2>Paying back, and getting your Bitcoin home</h2>
+    <ol>
+      <li>Get the money back into your wallet, in the token you borrowed. If it went to your bank, send it to Coinbase, buy EURC or USDC, and send that on Base to your 0x address. Kraken works for USDC, but not for EURC. A bank transfer can take three business days, so start early.</li>
+      <li>Open <a href="./#position">Your position</a> and repay any part of the loan, or all of it. Interest runs until the minute you pay, so paying it all takes slightly more than you borrowed.</li>
+      <li>Take out your cbBTC.</li>
+      <li>To turn it back into Bitcoin, open your own Coinbase account, choose to receive <b>Bitcoin</b>, and pick <b>Base</b> as the network. Copy the address it gives you, which starts with 0x, and send your cbBTC there on Base. Send a small amount first. It arrives as BTC, one for one. From there you can send it to a hardware wallet on the Bitcoin network.</li>
+    </ol>
+    <p>Only send cbBTC to Coinbase or to a wallet of your own. Kraken, for example, charges $200 to try to return a token it doesn’t support.</p>
+  </section>
+
+  <section>
+    <h2>If this site disappears</h2>
+    <p>Your loan doesn’t. It’s in Morpho’s contracts, and you can manage euro and dollar loans with the same wallet at <a href="https://app.morpho.org/portfolio" rel="noreferrer">app.morpho.org</a>. The BTC pool doesn’t show there. For that one, follow <a href="https://docs.morpho.org/get-started/resources/apps/market/#alternative-access-to-morpho-blue" rel="noreferrer">Morpho’s guide to using its contract directly</a>.</p>
+  </section>
+
+  <p class="row"><a class="go" href="./#borrow">Open the app</a> <a class="quiet" href="risks">What can go wrong</a></p>
+
+  <footer>
+    <p>This site charges nothing, never holds your money or your keys, and can’t reverse a transaction. It isn’t supervised by any financial authority, and no deposit guarantee covers what you put in.</p>
+    <p class="links"><a href="how" aria-current="page">How it works</a> <a href="risks">What can go wrong</a> <a href="check">Check a loan</a> <a href="about">About and privacy</a></p>
+  </footer>
+</main>
+
+</body>
+</html>

@@ -48,6 +48,7 @@ export function world({ btc = 48_600, eur = 45_400 } = {}) {
     onSend: null, // something else happens just before a transaction lands
     markets: Object.fromEntries(cfg.markets.map((m) => [m.key, { supply: m.key === "BTC" ? 1000n : 10n ** 15n, borrow: m.key === "BTC" ? 0n : 8n * 10n ** 14n }])),
     pos: {}, bal: {}, allow: {},
+    eth: 10n ** 16n, // for network fees
   };
   for (const m of Object.values(s.markets)) Object.assign(m, { supplyShares: m.supply * 1_000_000n, borrowShares: m.borrow * 1_000_000n, lastUpdate: BigInt(s.time), fee: 0n });
   return Object.assign(s, methods);
@@ -100,6 +101,7 @@ function answer(s, to, data) {
   const sel = data.slice(0, 10), t = low(to);
   if (sel === "0x0f28c97d") return w(s.time);
   if (sel === "0x42cbb15c") return w(s.block);
+  if (sel === "0x4d2301cc") return w(s.eth);
   if (sel === "0xa035b1fe") return w(s.price(cfg.markets.find((m) => low(m.oracle) === t).key));
   if (sel === "0x8c00bf6b" || sel === "0x01977b57") return w(1_520_000_000n); // about 4.9% a year
   if (sel === "0x5c60e39a") { const m = s.markets[cfg.markets.find((m) => m.id === "0x" + data.slice(10, 74)).key]; return [m.supply, m.supplyShares, m.borrow, m.borrowShares, m.lastUpdate, m.fee].map(w).join(""); }
@@ -168,8 +170,9 @@ export async function serve(s) {
       }
       return send({ error: { message: "unmocked " + method } });
     }
-    let file = url.pathname === "/" ? "/index.html" : url.pathname;
+    let file = url.pathname === "/" ? "/index.html" : path.extname(url.pathname) ? url.pathname : url.pathname + ".html";
     res.setHeader("content-security-policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    if (s.missing === file) return req.socket.destroy(); // a file that never arrives
     if (file === "/markets.json") { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({ ...cfg0, rpc: [`http://127.0.0.1:${srv.address().port}/rpc`] })); }
     const full = path.join(APP, path.normalize(file));
     if (!existsSync(full)) { res.statusCode = 404; return res.end(); }
@@ -223,7 +226,7 @@ export async function browser() {
     chrome.stderr.on("data", (d) => { err += d; const m = err.match(/ws:\/\/127\.0\.0\.1:(\d+)/); if (m) { clearTimeout(late); resolve(m[1]); } });
   });
   return {
-    async page(url, { speed = 100, hash = "" } = {}) {
+    async page(url, { speed = 100, hash = "", wallet = true, phone = false } = {}) {
       const t = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
       const ws = new WebSocket(t.webSocketDebuggerUrl);
       await new Promise((r) => (ws.onopen = r));
@@ -231,7 +234,8 @@ export async function browser() {
       ws.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) { const { resolve, reject } = pending.get(m.id); pending.delete(m.id); m.error ? reject(new Error(JSON.stringify(m.error))) : resolve(m.result); } else if (m.method === "Runtime.exceptionThrown") logs.push(m.params.exceptionDetails.exception?.description); };
       const cmd = (method, params = {}) => new Promise((resolve, reject) => { pending.set(++id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); });
       await cmd("Runtime.enable"); await cmd("Page.enable");
-      await cmd("Page.addScriptToEvaluateOnNewDocument", { source: WALLET(speed) });
+      if (wallet) await cmd("Page.addScriptToEvaluateOnNewDocument", { source: WALLET(speed) });
+      if (phone) await cmd("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148" });
       await cmd("Page.navigate", { url: url + hash });
       const ev = async (expression) => { const r = await cmd("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
       const until = async (expression, ms = 10000) => { const end = Date.now() + ms; for (;;) { const v = await ev(expression).catch(() => false); if (v) return v; if (Date.now() > end) throw new Error("timed out waiting for: " + expression); await new Promise((r) => setTimeout(r, 25)); } };

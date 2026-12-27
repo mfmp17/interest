@@ -16,7 +16,7 @@
   color-scheme: light;
 }
 
-* { box-sizing: border-box; margin: 0; }
+*, ::before, ::after { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 
 body {
@@ -96,20 +96,24 @@ main { max-width: calc(46rem + 7rem); padding-top: clamp(1.5rem, 7vh, 4.5rem); p
 input[type="range"] { width: 100%; height: 2rem; accent-color: var(--cobalt); cursor: pointer; }
 
 .fact { max-width: 34rem; margin-top: .85rem; }
+.fact:empty { display: none; }
+.aside { font-size: .9375rem; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .problem { max-width: 34rem; margin-top: 1.1rem; font-weight: 700; color: var(--flood); }
 .problem:empty { display: none; }
 #notice, #flight { max-width: 34rem; margin-bottom: 1.5rem; padding: .75rem 1rem; background: var(--buoy); border-radius: 6px; }
 #flight .row { margin-top: .75rem; }
 
 button { font: inherit; cursor: pointer; border-radius: 6px; }
-.go { margin-top: 1.75rem; padding: .85rem 1.5rem; font-weight: 700; color: #fff; background: var(--cobalt); border: 0; }
+.go { margin-top: 1.75rem; padding: calc(.85rem - 2px) calc(1.5rem - 2px); font-weight: 700; color: #fff; background: var(--cobalt); border: 2px solid transparent; }
 .go:hover:not(:disabled) { background: var(--ink); }
-.go:disabled { cursor: not-allowed; color: var(--ink); background: transparent; box-shadow: inset 0 0 0 2px var(--ink); opacity: .65; }
+.go:disabled { cursor: not-allowed; color: var(--ink); background: transparent; border-color: var(--ink); opacity: .65; }
 .quiet { padding: .5rem 1rem; color: var(--ink); background: var(--enamel); border: 2px solid var(--ink); }
 .quiet:hover:not(:disabled) { background: var(--water); }
 :focus-visible { outline: 3px solid var(--buoy); outline-offset: 3px; box-shadow: 0 0 0 3px var(--ink); }
 
 footer { max-width: 34rem; margin-top: 3.5rem; font-size: .875rem; }
+.links { display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; margin-top: .75rem; }
 a { color: inherit; text-underline-offset: .2em; }
 
 /* ---- position ---- */
@@ -121,11 +125,40 @@ a { color: inherit; text-underline-offset: .2em; }
 .change { margin-top: 1.25rem; font-weight: 700; font-size: 1.25rem; }
 .change input { width: 9ch; font: inherit; color: var(--cobalt); background: transparent; border: 0; border-bottom: 3px solid var(--cobalt); border-radius: 0; }
 
+.link { padding: 0; color: inherit; background: none; border: 0; border-radius: 0; text-decoration: underline; text-underline-offset: .2em; }
+a.go, a.quiet { display: inline-block; text-decoration: none; text-align: center; border-radius: 6px; }
+
+#look { max-width: 34rem; margin-top: 3.5rem; }
+.read #look { margin-top: 2rem; }
+#look .row { margin-top: .35rem; align-items: stretch; }
+#look input { flex: 1 1 16rem; min-width: 0; font: inherit; color: var(--cobalt); background: transparent; border: 0; border-bottom: 3px solid var(--cobalt); border-radius: 0; }
+
+/* ---- pages to read ---- */
+
+.read { padding-top: clamp(1.5rem, 6vh, 3.5rem); }
+.read h1 { display: block; max-width: 17ch; line-height: 1.2; text-wrap: balance; }
+.read h2 { max-width: 26ch; font-size: clamp(1.35rem, 3vw, 2rem); line-height: 1.3; text-wrap: balance; }
+.read h3 { margin-top: 1.5rem; font-size: 1.125rem; }
+.read section { margin-top: 3.5rem; scroll-margin-top: 1.5rem; }
+.read p, .read li { max-width: 34rem; }
+.read p { margin-top: .85rem; }
+.read ul, .read ol { margin-top: .85rem; padding-left: 1.35rem; }
+.read li + li { margin-top: .5rem; }
+.read table { margin-top: 1rem; width: 100%; max-width: 34rem; border-collapse: collapse; }
+.read th, .read td { padding: .55rem 1rem .55rem 0; text-align: left; vertical-align: top; border-top: 2px solid var(--cobalt); }
+.read thead th { border: 0; font-size: .875rem; }
+.read details { max-width: 34rem; margin-top: .85rem; }
+.read summary { padding: .35rem 0; font-weight: 700; cursor: pointer; }
+.address { overflow-wrap: anywhere; }
+
 /* ---- signing ---- */
 
 dialog { width: min(32rem, calc(100vw - 2rem)); margin: auto; padding: 1.75rem; color: inherit; background: var(--enamel); border: 4px solid var(--cobalt); border-radius: 12px; }
 dialog::backdrop { background: rgb(19 32 90 / .55); }
 dialog h2 { font-size: 1.35rem; line-height: 1.35; }
+#signing-title:focus { outline: none; box-shadow: none; }
+#signing-terms { margin-top: .85rem; }
+#signing-terms:empty { display: none; }
 #signing-steps { margin: 1.25rem 0; padding-left: 1.75rem; }
 #signing-steps li { padding: .35rem 0; }
 #signing-steps li::marker { font-weight: 700; }
@@ -135,6 +168,7 @@ dialog h2 { font-size: 1.35rem; line-height: 1.35; }
 
 @media (max-width: 40rem) {
   .sentence .word { flex-basis: 100%; }
+  nav .wide { display: none; } /* the page links to it too */
   .sentence + .sentence { margin-top: .6rem; }
   :root { --rail: 6.25rem; --top: 7.5rem; }
   header { padding-top: .75rem; align-content: flex-start; gap: .25rem 1rem; }
@@ -146,6 +180,19 @@ dialog h2 { font-size: 1.35rem; line-height: 1.35; }
   .mark { padding-left: 1.9rem; }
   .mark-now::before { left: .25rem; }
   .mark-level.above { padding-left: 1.9rem; }
+}
+
+/* Text enlarged a lot on a small screen: the words need the gauge's room. */
+@media (max-width: 19rem) {
+  :root { --rail: 0rem; }
+  .gauge { display: none; }
+  .name { position: static; width: auto; padding: 0; }
+  nav { flex-wrap: wrap; }
+  .read th, .read td { padding-right: .5rem; }
+}
+
+@media (forced-colors: active) {
+  nav a:not([aria-current]) { border-color: Canvas; }
 }
 
 @media (prefers-reduced-motion: reduce) {
