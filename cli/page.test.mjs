@@ -851,7 +851,7 @@ test("every link between the pages leads somewhere", () => {
   for (const [name, href] of links) {
     if (/^(https:|style\.css|icon\.svg|fonts\/)/.test(href)) continue;
     const [page, id] = href.replace("./", "").split("#");
-    const target = page === "" ? (href.startsWith("#") ? name.replace("app.js", "index") : "index") : page;
+    const target = page === "" ? (href.startsWith("#") ? name.replace("app.js", "index") : "index") : page === "position" ? "index" : page; // /position is the app too
     assert.ok(pages[target], `${name} links to ${href}, and there's no such page`);
     if (id && target !== "index") assert.ok(pages[target].includes(`id="${id}"`), `${name} links to ${href}, and that page has no #${id}`);
     if (id && target === "index") assert.match(id, /^(borrow|lend|position)/, `${name} links to ${href}`);

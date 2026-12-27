@@ -45,6 +45,7 @@
   <h1 class="sentence">About this site</h1>
   <p>interest.fred.cash helps your own wallet use three lending pools on Morpho. It reads public numbers from the Base network and prepares transactions that your wallet signs. It doesn’t lend, doesn’t hold your tokens or your keys, and can’t reverse a transaction.</p>
   <p>It isn’t run or endorsed by Morpho, Base, Coinbase or Circle. It isn’t authorised or supervised by any financial authority, and what you put in isn’t covered by a deposit guarantee or an investor compensation scheme.</p>
+  <p>It isn’t offered to people in the United Kingdom, Russia, Belarus or North Korea. Anyone there who already has a loan, or has lent, can still manage it under <a href="position">Your position</a>.</p>
 
   <section>
     <h2>What it costs, and who gets paid</h2>
@@ -66,7 +67,7 @@
     <h2>What it knows about you</h2>
     <p>There are no accounts, no cookies, no visitor tracking and no advertising.</p>
     <ul>
-      <li><b>When you open a page</b>, your browser gets it from Vercel, the company that hosts the site, and asks a public Base endpoint for today’s numbers. Both see your IP address. Vercel keeps short-lived logs, which are never matched to wallets.</li>
+      <li><b>When you open a page</b>, your browser gets it from Vercel, the company that hosts the site, and asks a public Base endpoint for today’s numbers. Both see your IP address. Vercel works out a country from it, and that decides whether you get the site or the notice shown in the four countries above. Vercel keeps short-lived logs, which are never matched to wallets.</li>
       <li><b>When you connect a wallet or look up an address</b>, your browser sends that address to the same endpoint, to read its balances and loans, and again every 15 seconds while the page is open. If you connected before, the app reconnects and does this as soon as you come back. Before each step it also sends the step itself, with the amount, to test it. If the first endpoint doesn’t answer, it tries the next. They’re run by Coinbase, Allnodes (PublicNode), Tenderly and dRPC.</li>
       <li><b>In your browser only</b>, the site remembers which wallet you used last, and any step still on its way. Clearing the site’s data removes both. The address you look up and the amounts you type become part of the page’s address, so they stay in your browser’s history.</li>
       <li><b>On the blockchain</b>, what you sign is public and permanent. Nobody can delete it.</li>

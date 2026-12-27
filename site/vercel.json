@@ -1,11 +1,24 @@
 {
+  "redirects": [
+    { "source": "/app(|/|/.*\\.html)", "has": [{ "type": "header", "key": "x-vercel-ip-country", "value": "(?:GB|RU|BY|KP)" }], "destination": "/", "permanent": false },
+    { "source": "/install.sh", "has": [{ "type": "header", "key": "x-vercel-ip-country", "value": "(?:GB|RU|BY|KP)" }], "destination": "/closed.sh", "permanent": false }
+  ],
   "rewrites": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "get.fred.cash" }, { "type": "header", "key": "x-vercel-ip-country", "value": "(?:GB|RU|BY|KP)" }],
+      "destination": "/closed.sh"
+    },
     {
       "source": "/",
       "has": [{ "type": "host", "value": "get.fred.cash" }],
       "destination": "/install.sh"
     },
+    { "source": "/interest", "has": [{ "type": "header", "key": "x-vercel-ip-country", "value": "(?:GB|RU|BY|KP)" }], "destination": "/closed.sh" },
     { "source": "/interest", "destination": "/install.sh" },
+    { "source": "/", "has": [{ "type": "header", "key": "x-vercel-ip-country", "value": "(?:GB|RU|BY|KP)" }], "destination": "/closed.html" },
+    { "source": "/:page(how|check)", "has": [{ "type": "header", "key": "x-vercel-ip-country", "value": "(?:GB|RU|BY|KP)" }], "destination": "/closed.html" },
+    { "source": "/position", "destination": "/app/index.html" },
     { "source": "/v1/:path*", "destination": "/api/status" },
     { "source": "/", "destination": "/app/index.html" },
     { "source": "/:page(how|risks|check|about)", "destination": "/app/:page.html" },
@@ -14,7 +27,7 @@
   ],
   "headers": [
     {
-      "source": "/(install.sh|interest)",
+      "source": "/(install.sh|closed.sh|interest)",
       "headers": [
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
         { "key": "Cache-Control", "value": "no-cache" }

@@ -37,29 +37,53 @@ func TestNothingShadowsTheInstaller(t *testing.T) {
 	if _, err := os.Stat("../public/index.html"); err == nil {
 		t.Fatal("public/index.html would be served instead of the installer")
 	}
-	b, err := os.ReadFile("../vercel.json")
-	if err != nil {
-		t.Fatal(err)
+	if got := follow(t, load(t).Rewrites, "get.fred.cash", "PT", "/"); got != "/install.sh" {
+		t.Fatalf("get.fred.cash serves %q instead of the installer", got)
 	}
-	var cfg struct {
-		Rewrites []struct {
-			Source, Destination string
-			Has                 []struct{ Type, Value string }
+}
+
+// UK law limits who may promote cryptoassets there, and the other three are under
+// sanctions. Anyone there with a loan still has to be able to reach it.
+func TestSomeCountriesOnlyReachWhatTheyHave(t *testing.T) {
+	cfg := load(t)
+	const site = "interest.fred.cash"
+	for _, country := range []string{"GB", "RU", "BY", "KP"} {
+		for url, want := range map[string]string{
+			"/": "/closed.html", "/how": "/closed.html", "/check": "/closed.html", "/interest": "/closed.sh",
+			"/position": "/app/index.html", "/risks": "/app/risks.html", "/about": "/app/about.html", "/app.js": "/app/app.js",
+		} {
+			if got := follow(t, cfg.Rewrites, site, country, url); got != want {
+				t.Errorf("%s from %s gets %q, want %q", url, country, got, want)
+			}
+			if _, err := os.Stat("../public" + want); err != nil {
+				t.Error(err)
+			}
+		}
+		if got := follow(t, cfg.Rewrites, "get.fred.cash", country, "/"); got != "/closed.sh" {
+			t.Errorf("get.fred.cash from %s gets %q", country, got)
+		}
+		// Vercel serves a file before it looks at rewrites, so only a redirect closes these.
+		for url, want := range map[string]string{
+			"/app": "/", "/app/": "/", "/app/index.html": "/", "/app/how.html": "/", "/install.sh": "/closed.sh",
+			"/position": "", "/closed.html": "", "/closed.sh": "", "/app/app.js": "",
+		} {
+			if got := follow(t, cfg.Redirects, site, country, url); got != want {
+				t.Errorf("%s from %s is sent to %q, want %q", url, country, got, want)
+			}
 		}
 	}
-	if err := json.Unmarshal(b, &cfg); err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range cfg.Rewrites {
-		if r.Source != "/" {
-			continue
+	for _, country := range []string{"PT", "US", "UA", "GBR", ""} {
+		for url, want := range map[string]string{"/": "/app/index.html", "/how": "/app/how.html", "/check": "/app/check.html", "/interest": "/install.sh"} {
+			if got := follow(t, cfg.Rewrites, site, country, url); got != want {
+				t.Errorf("%s from %q gets %q, want %q", url, country, got, want)
+			}
 		}
-		if len(r.Has) != 1 || r.Has[0].Value != "get.fred.cash" || r.Destination != "/install.sh" {
-			t.Fatalf("the first rule for / has to be the installer's, got %+v", r)
+		for _, url := range []string{"/", "/app/index.html", "/install.sh"} {
+			if got := follow(t, cfg.Redirects, site, country, url); got != "" {
+				t.Errorf("%s from %q is sent to %q", url, country, got)
+			}
 		}
-		return
 	}
-	t.Fatal("no rule for /")
 }
 
 // "/:path*" looks like it covers everything, and on Vercel it doesn't match "/",
@@ -93,43 +117,8 @@ func TestPolicyCoversTheHomePage(t *testing.T) {
 
 // A file the app needs and Vercel doesn't route is a dead app, and only in production.
 func TestEveryAppFileIsServed(t *testing.T) {
-	b, err := os.ReadFile("../vercel.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cfg struct {
-		Rewrites []struct {
-			Source, Destination string
-			Has                 []any
-		}
-	}
-	if err := json.Unmarshal(b, &cfg); err != nil {
-		t.Fatal(err)
-	}
-	param := regexp.MustCompile(`:([a-z]+)(\(.*\))?`)
-	reaches := func(url, file string) bool {
-		for _, r := range cfg.Rewrites {
-			if len(r.Has) > 0 {
-				continue // the installer's
-			}
-			name := param.FindStringSubmatch(r.Source)
-			if name == nil {
-				if r.Source == url {
-					return r.Destination == file
-				}
-				continue
-			}
-			pattern := name[2]
-			if pattern == "" {
-				pattern = "([^/]+)"
-			}
-			if m := regexp.MustCompile("^" + strings.Replace(r.Source, name[0], pattern, 1) + "$").FindStringSubmatch(url); m != nil {
-				return strings.Replace(r.Destination, ":"+name[1], m[1], 1) == file
-			}
-		}
-		return false
-	}
-	err = filepath.WalkDir("../public/app", func(path string, d os.DirEntry, err error) error {
+	cfg := load(t)
+	err := filepath.WalkDir("../public/app", func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) == ".txt" {
 			return err
 		}
@@ -138,8 +127,8 @@ func TestEveryAppFileIsServed(t *testing.T) {
 		if name, page := strings.CutSuffix(url, ".html"); page {
 			url = map[bool]string{true: "/", false: name}[name == "/index"]
 		}
-		if !reaches(url, file) {
-			t.Errorf("%s isn't served at %s", file, url)
+		if got := follow(t, cfg.Rewrites, "interest.fred.cash", "PT", url); got != file {
+			t.Errorf("%s isn't served at %s, which gets %q", file, url, got)
 		}
 		return nil
 	})
@@ -168,6 +157,63 @@ func TestPolicyAllowsEveryEndpointTheAppUses(t *testing.T) {
 			t.Errorf("%s is blocked by the content policy", u)
 		}
 	}
+}
+
+type rule struct {
+	Source, Destination string
+	Has                 []struct{ Type, Key, Value string }
+}
+
+type config struct{ Redirects, Rewrites []rule }
+
+func load(t *testing.T) (cfg config) {
+	t.Helper()
+	b, err := os.ReadFile("../vercel.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+var param = regexp.MustCompile(`:([a-z]+)(\(.*\))?`)
+
+// follow is where the first rule that fits leads, or nothing if none does.
+func follow(t *testing.T, rules []rule, host, country, url string) string {
+	t.Helper()
+next:
+	for _, r := range rules {
+		for _, h := range r.Has {
+			against := map[string]string{"host": host, "header x-vercel-ip-country": country}
+			value, known := against[strings.TrimSpace(h.Type+" "+h.Key)]
+			if !known {
+				t.Fatalf("this test doesn't know the condition %+v", h)
+			}
+			if !regexp.MustCompile("^" + h.Value + "$").MatchString(value) {
+				continue next
+			}
+		}
+		pattern, to := r.Source, r.Destination
+		name := param.FindStringSubmatch(r.Source)
+		if name != nil {
+			group := name[2]
+			if group == "" {
+				group = "([^/]+)"
+			}
+			pattern = strings.Replace(pattern, name[0], group, 1)
+		}
+		m := regexp.MustCompile("^" + pattern + "$").FindStringSubmatch(url)
+		if m == nil {
+			continue
+		}
+		if name != nil {
+			to = strings.Replace(to, ":"+name[1], m[1], 1)
+		}
+		return to
+	}
+	return ""
 }
 
 type errWriter struct{ h http.Header }

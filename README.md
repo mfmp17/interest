@@ -19,7 +19,7 @@ $ interest
     ...
 ```
 
-Loans live in [Morpho](https://morpho.org)'s contracts on Base. Your own wallet signs every step. There is no server in the middle, no account, and this app never holds your money or your keys. Read [what can go wrong](https://interest.fred.cash/risks) before you use it.
+Loans live in [Morpho](https://morpho.org)'s contracts on Base. Your own wallet signs every step. There is no server in the middle, no account, and this app never holds your money or your keys. Read [what can go wrong](https://interest.fred.cash/risks) before you use it. It isn't offered to people in the United Kingdom, Russia, Belarus or North Korea.
 
 ## Commands
 
