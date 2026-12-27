@@ -709,6 +709,59 @@ test("a refresh changes only what has changed", opts, () =>
     assert.equal(await a.ev("window.said"), 0, "a screen reader would read it all out again");
   }));
 
+test("a problem beside an open box is said once, not at every refresh", opts, () =>
+  visit("#position", (s) => owing(s, usd(10_000), 30_000_000n), async (a) => {
+    await positionText(a, /You owe/);
+    await a.press("Repay");
+    await a.type(".change input", "500");
+    await a.ev(`document.querySelector(".change input").focus()`);
+    await a.until(`/no USDC on Base/.test(document.querySelector(".change .problem").textContent)`);
+    await a.ev(`window.said = 0; new MutationObserver(() => window.said++).observe(document.querySelector(".change .problem"), { childList: true, subtree: true, characterData: true })`);
+    const asked = `performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/rpc")).length`;
+    for (let i = 0; i < 2; i++) {
+      const before = await a.ev(asked);
+      await readAgain(a);
+      await a.until(`${asked} >= ${before + 2}`);
+    }
+    await a.ev("new Promise((r) => setTimeout(r, 10_000))");
+    assert.equal(await a.ev("window.said"), 0);
+  }));
+
+test("every look-up is answered aloud, even the same one again, and then forgotten", opts, () =>
+  visit("#position", (s) => owing(s, usd(10_000), 30_000_000n, THEM), async (a) => {
+    await positionText(a, /See what you owe/);
+    const said = `document.querySelector("#look-said").textContent`;
+    const search = () => a.ev(`document.querySelector("#look").requestSubmit()`);
+    await a.type("#look-address", THEM);
+    await search();
+    assert.equal(await a.until(said), "Found 0x2222…2222. What it has is shown above.");
+    await a.ev(`window.said = 0; new MutationObserver(() => window.said++).observe(document.querySelector("#look-said"), { childList: true, subtree: true, characterData: true })`);
+    await search();
+    await a.until(`window.said > 0 && ${said}`);
+    await a.ev(`location.hash = "#position"`);
+    await a.until(`${said} === ""`);
+  }, { wallet: false }));
+
+test("when a step fails, the keyboard goes back to the button, unless they've moved on", opts, () =>
+  visit("#borrow=5000&asset=USDC&ltv=50", null, async (a) => {
+    const at = () => a.ev("document.activeElement.id");
+    const declined = async (moved) => {
+      await a.ev(`document.querySelector("#signing-start").focus()`);
+      await a.start();
+      await a.until("window.prompts.length === 1");
+      if (moved) await a.ev(`document.querySelector("#signing-close").focus()`);
+      await a.ev(`window.prompts.pop().resolve("reject")`);
+      await a.rest();
+      assert.match(await a.steps(), /You declined this/);
+    };
+    await a.ready();
+    await a.open();
+    await declined(false);
+    assert.equal(await at(), "signing-start");
+    await declined(true);
+    assert.equal(await at(), "signing-close", "Try again was put under their Enter key");
+  }));
+
 test("the words around an open box keep up with the price", opts, () =>
   visit("#position", (s) => (owing(s, usd(10_000), 30_000_000n), (s.bal[USDC + ME] = usd(20_000))), async (a) => {
     await positionText(a, /You owe/);

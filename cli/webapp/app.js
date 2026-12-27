@@ -417,6 +417,7 @@ function renderPosition() {
   const list = $("position-list");
   const first = state.books?.USDC;
   const look = lookedUp();
+  if (!look) put($("look-said"), "");
   const positions = look ? look.positions : state.positions;
   const read = look ? positions !== null : !cfg.markets.some(unread);
   const name = look ? shortened(look.account) : "this wallet";
@@ -578,7 +579,7 @@ function changeForm(m) {
   const go = element("button", { type: "submit", className: "go", textContent: c.verb });
   const update = () => {
     const plan = planChange(m);
-    problem.textContent = plan.problem || "";
+    put(problem, plan.problem || "");
     say(result, plan.problem ? "" : plan.leaves || "");
     go.disabled = !plan.steps;
     return plan;
@@ -1047,7 +1048,7 @@ function sign(title, m, steps, done, { terms = "", next = [] } = {}) {
       mark("failed", error.message);
       note.textContent = at > 0 ? "The steps marked done went through and stay done. Carry on from here, or change them later under Your position." : "";
       Object.assign(start, { disabled: false, textContent: error.waiting ? "Look again" : "Try again" });
-      start.focus();
+      if (!$("signing").contains(document.activeElement)) start.focus(); // it was switched off while it had the keyboard
       close.textContent = "Close";
     } finally {
       busy = false;
@@ -1179,6 +1180,7 @@ $("look").onsubmit = (event) => {
   const address = p.findAddress($("look-address").value);
   $("look-problem").textContent = address ? "" : "There isn’t a full address in that. It starts with 0x and has 40 more letters and numbers.";
   if (!address) return;
+  $("look-said").textContent = ""; // so the answer is new, even for the same address
   $("look-address").blur();
   location.hash === "#position=" + address ? refresh() : (location.hash = "position=" + address);
 };
