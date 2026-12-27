@@ -35,10 +35,10 @@
 <header>
   <a class="name" href="#borrow">interest</a>
   <nav aria-label="Main">
-    <a href="#borrow">Borrow</a>
-    <a href="#lend">Lend</a>
+    <a href="#borrow" class="offer">Borrow</a>
+    <a href="#lend" class="offer">Lend</a>
     <a href="#position">Your position</a>
-    <a href="how" class="wide">How it works</a>
+    <a href="how" class="wide offer">How it works</a>
   </nav>
   <button type="button" id="connect" class="quiet" disabled>Connect wallet</button>
 </header>
@@ -55,7 +55,7 @@
     </p>
   </div>
 
-  <section id="view-borrow" aria-label="Borrow">
+  <section id="view-borrow" class="offer" aria-label="Borrow">
     <form>
       <p class="sentence">
         <span class="word">Borrow</span>
@@ -88,7 +88,7 @@
     </form>
   </section>
 
-  <section id="view-lend" aria-label="Lend" hidden>
+  <section id="view-lend" class="offer" aria-label="Lend" hidden>
     <form>
       <p class="sentence">
         <span class="word">Lend</span>
@@ -125,7 +125,7 @@
 
   <footer>
     <p>Loans live in <a id="contract" rel="noreferrer" target="_blank">Morpho’s contracts on Base</a>. This site charges nothing, never holds your money or your keys, and can’t reverse a transaction. It isn’t supervised by any financial authority, and no deposit guarantee covers what you put in.</p>
-    <p class="links"><a href="how">How it works</a> <a href="risks">What can go wrong</a> <a href="check">Check a loan</a> <a href="about">About and privacy</a></p>
+    <p class="links"><a href="how" class="offer">How it works</a> <a href="risks">What can go wrong</a> <a href="check" class="offer">Check a loan</a> <a href="about">About and privacy</a></p>
   </footer>
 </main>
 

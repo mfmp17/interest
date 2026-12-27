@@ -17,7 +17,7 @@
 }
 
 *, ::before, ::after { box-sizing: border-box; margin: 0; }
-[hidden] { display: none !important; }
+[hidden], .only .offer { display: none !important; }
 
 body {
   min-height: 100vh;

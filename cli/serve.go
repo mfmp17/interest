@@ -104,7 +104,11 @@ func appHandler(urls func(poolConfig) []string) (http.Handler, error) {
 		}
 		if r.URL.Path != "/" && path.Ext(r.URL.Path) == "" { // /how is how.html, as it is online
 			r = r.Clone(r.Context())
-			r.URL.Path += ".html"
+			if r.URL.Path == "/position" {
+				r.URL.Path = "/"
+			} else {
+				r.URL.Path += ".html"
+			}
 		}
 		static.ServeHTTP(w, r)
 	}), nil

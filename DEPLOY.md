@@ -33,6 +33,8 @@ The `site` project serves two things, chosen by hostname in `site/vercel.json`:
 | `get.fred.cash` | the installer |
 | any other host on the project | the app, at `/`, and its pages at `/how`, `/risks`, `/check` and `/about` |
 
+The site isn't offered in the UK, Russia, Belarus or North Korea. The rules with `x-vercel-ip-country` in `site/vercel.json` show people there `closed.html`, or `closed.sh` for the installer. The two redirects close the same pages at their file addresses, such as `/app/index.html`, because Vercel serves a file before it looks at rewrites. `/position` stays open to everyone and only offers what's needed to repay, add to a loan or withdraw. If the list changes, change the words in `closed.html`, `closed.sh`, `about.html` and the README too.
+
 Vercel serves a file before it looks at rewrites, so never add `site/public/index.html`: `curl get.fred.cash | bash` would run a web page. A test in `site/api` guards this.
 
 ## 3. DNS

@@ -6,6 +6,11 @@ import { pause, reader } from "./base.js";
 import { drawGauge, element, json, number, percent, put, say, short } from "./gauge.js";
 
 const $ = (id) => document.getElementById(id);
+
+/** At /position the app only looks after what's already there. It's all that people in countries the site isn't offered in can open. */
+const only = /\/position$/.test(location.pathname);
+document.body.classList.toggle("only", only);
+
 const [cfg, past] = await Promise.all([json("markets.json").then(p.loadConfig), json("history.json").catch(() => null)]);
 const { rpc, readAll, noOlder, marketReads, decodeReads } = reader(cfg);
 const marketFor = (asset) => cfg.markets.find((m) => m.key === asset);
@@ -463,7 +468,7 @@ function renderPosition() {
     blocks.push(
       element("p", { className: "sentence", textContent: `Nothing in these pools from ${shortened(state.wallet.account)}` }),
       element("p", { className: "fact", textContent: "A variable-rate loan made inside the Coinbase app sits in a separate wallet. Paste that wallet’s address below to look at it here. A fixed-rate loan won’t show." }),
-      element("p", { className: "row" }, element("a", { href: "#borrow", textContent: "Borrow against BTC" }), element("a", { href: "#lend", textContent: "Lend dollars" })),
+      element("p", { className: "row offer" }, element("a", { href: "#borrow", textContent: "Borrow against BTC" }), element("a", { href: "#lend", textContent: "Lend dollars" })),
     );
   }
   redraw(list, ...blocks);
@@ -1194,7 +1199,7 @@ addEventListener("storage", (event) => event.key?.startsWith("flights:") && rend
  */
 function route() {
   const q = new URLSearchParams(location.hash.slice(1));
-  state.tab = ["borrow", "lend", "position"].find((t) => q.has(t)) ?? "borrow";
+  state.tab = only ? "position" : ["borrow", "lend", "position"].find((t) => q.has(t)) ?? "borrow";
   state.change = null;
   news = "";
   const address = q.get("position") ?? "";
