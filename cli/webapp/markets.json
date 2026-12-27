@@ -22,7 +22,8 @@
       "collateral": "BTC",
       "oracle": "0x663BECd10daE6C4A3Dcd89F1d76c1174199639B9",
       "irm": "0x46415998764C29aB2a25CbeA6254146D50D22687",
-      "lltv": "860000000000000000"
+      "lltv": "860000000000000000",
+      "pastYear": { "to": "2026-12-26", "borrow": 4.99, "highest": 22.1, "lend": 4.42 }
     },
     {
       "key": "EURC",
@@ -31,7 +32,8 @@
       "collateral": "BTC",
       "oracle": "0xA857411CB2231a6A87a3bEF987a4cED8A067d799",
       "irm": "0x46415998764C29aB2a25CbeA6254146D50D22687",
-      "lltv": "860000000000000000"
+      "lltv": "860000000000000000",
+      "pastYear": { "to": "2026-12-26", "borrow": 2.78, "highest": 15.9, "lend": 2.40 }
     },
     {
       "key": "BTC",

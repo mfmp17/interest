@@ -27,11 +27,24 @@ export function parseAmount(text, decimals) {
   return BigInt((whole || "0") + frac.padEnd(decimals, "0"));
 }
 
+/** Amounts the way people write them: 0,3 and 5.000,00 and 5 000, as well as 5000.50. */
+export function readAmount(text, decimals) {
+  const s = String(text).replace(/[\s\u00a0\u202f€$]/g, "");
+  if (/^\d*$/.test(s)) return parseAmount(s, decimals);
+  // Nobody writes money to three places, so 5.000 and 5,000 are five thousand. BTC is, so 1.234 and 0,250 stay as they are.
+  const thousands = decimals === 6 && /^[1-9]\d{0,2}[.,]\d{3}$/.test(s);
+  if (/^\d*[.,]\d*$/.test(s) && !thousands) return parseAmount(s.replace(",", "."), decimals);
+  const [, whole, mark, frac] = s.match(/^(\d{1,3}(?:([.,])\d{3})(?:\2\d{3})*)(?:(?!\2)[.,](\d*))?$/) ?? [];
+  if (!whole) throw new Error("Enter a number, like 0.25 or 0,25.");
+  return parseAmount(whole.replaceAll(mark, "") + (frac === undefined ? "" : "." + frac), decimals);
+}
+
 /** Base units to a plain decimal string that parseAmount reads back exactly. */
 export function toDecimal(units, decimals) {
   const s = units.toString().padStart(decimals + 1, "0");
   const frac = s.slice(-decimals).replace(/0+$/, "");
-  return s.slice(0, -decimals) + (frac && "." + frac);
+  // A fourth place, because readAmount takes 123.456 dollars for thousands.
+  return s.slice(0, -decimals) + (frac && "." + frac + (decimals === 6 && frac.length === 3 ? "0" : ""));
 }
 
 export const toNumber = (units, decimals) => Number(units) / 10 ** decimals;
@@ -165,6 +178,16 @@ export function liquidationPrice(market, ltv, btc) {
   return market.collateral === "BTC" ? (btc * ltv) / lltv(market) : (btc * lltv(market)) / ltv;
 }
 
+/** What brings a loan back to a share of its collateral: collateral to add, or debt to repay. */
+export function backTo(h, ltvPercent, price) {
+  const needed = collateralFor(h.debt, ltvPercent, price);
+  const most = (mulDivDown(h.collateral, price, ORACLE_SCALE) * BigInt(Math.round(ltvPercent * 100))) / 10_000n;
+  return { add: needed > h.collateral ? needed - h.collateral : 0n, repay: h.debt > most ? h.debt - most : 0n };
+}
+
+/** How often a loan this size, opened on any day since 2020 and left alone, would have been liquidated within each window. */
+export const pastOdds = (history, market, ltvPercent) => history[market.collateral][Math.min(75, Math.max(10, Math.ceil(ltvPercent / 5 - 0.02) * 5))];
+
 export function holdings(market, pos, b) {
   const debt = toAssetsUp(pos.borrowShares, b.borrow, b.borrowShares);
   const lent = toAssetsDown(pos.supplyShares, b.supply, b.supplyShares);
@@ -188,8 +211,13 @@ function word(v) {
   return n.toString(16).padStart(64, "0");
 }
 
+export const isAddress = (a) => /^0x[0-9a-fA-F]{40}$/.test(a);
+
+/** The address in whatever was pasted, such as a link to a block explorer. Not the start of a transaction hash. */
+export const findAddress = (text) => String(text).match(/0x[0-9a-fA-F]{40}(?![0-9a-zA-Z])/)?.[0] ?? null;
+
 function address(a) {
-  if (!/^0x[0-9a-fA-F]{40}$/.test(a)) throw new TypeError("Not an address: " + a);
+  if (!isAddress(a)) throw new TypeError("Not an address: " + a);
   return a.slice(2).toLowerCase().padStart(64, "0");
 }
 
@@ -207,6 +235,7 @@ export const read = {
   allowance: (who, spender) => "0xdd62ed3e" + address(who) + address(spender),
   timestamp: () => "0x0f28c97d",
   block: () => "0x42cbb15c",
+  eth: (who) => "0x4d2301cc" + address(who), // Multicall3 answers this one
 };
 
 const NO_DATA = word(0); // empty trailing `bytes`: we never use Morpho's callbacks
@@ -266,7 +295,7 @@ export function revertReason(hex) {
 
 function approval(cfg, token, amount, allowance) {
   if (allowance >= amount) return [];
-  return [{ say: `Let the pool take ${show(amount, token)}`, to: token.address, data: write.approve(cfg.morpho, amount), change: { allow: amount, token: token.name } }];
+  return [{ say: `Allow Morpho to move ${show(amount, token)}, this once`, to: token.address, data: write.approve(cfg.morpho, amount), change: { allow: amount, token: token.name } }];
 }
 
 const act = (cfg, say, data, change) => ({ say, to: cfg.morpho, data, change });

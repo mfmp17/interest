@@ -60,6 +60,8 @@ jobs:
       - name: The page itself, in Chrome
         working-directory: cli
         run: node --test page.test.mjs
+      - name: The alerts
+        run: node --test alerts/rules.test.mjs alerts/bot.test.mjs alerts/run.test.mjs
 
   web:
     name: web installer

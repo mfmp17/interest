@@ -8,7 +8,8 @@
     { "source": "/interest", "destination": "/install.sh" },
     { "source": "/v1/:path*", "destination": "/api/status" },
     { "source": "/", "destination": "/app/index.html" },
-    { "source": "/:file(app\\.js|pool\\.js|markets\\.json|style\\.css|icon\\.svg|chevron\\.svg)", "destination": "/app/:file" },
+    { "source": "/:page(how|risks|check|about)", "destination": "/app/:page.html" },
+    { "source": "/:file([a-z]+\\.js|markets\\.json|history\\.json|style\\.css|icon\\.svg|chevron\\.svg)", "destination": "/app/:file" },
     { "source": "/fonts/:font", "destination": "/app/fonts/:font" }
   ],
   "headers": [

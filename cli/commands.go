@@ -262,7 +262,11 @@ func quoteCommand(verb string, args []string) error {
 		return sign(m.Loan) + commas(v, 2)
 	}
 
-	fragment := fmt.Sprintf("#%s=%s&asset=%s", verb, words[0], asset)
+	typed := words[0]
+	if _, frac, _ := strings.Cut(typed, "."); len(frac) == 3 {
+		typed += "0" // the page takes 5.000 for five thousand
+	}
+	fragment := fmt.Sprintf("#%s=%s&asset=%s", verb, typed, asset)
 	if verb == "lend" {
 		_, apy, _ := b.rates(new(big.Int), amount)
 		fmt.Printf("\n  %s\n\n", strong("Lend "+amountOf(amount, m.loan)))

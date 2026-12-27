@@ -49,6 +49,36 @@ test("amounts round-trip, and ambiguous ones are refused", () => {
   for (const s of ["-1", "1e6", "0x10", "abc", ".", "1.2.3"]) assert.throws(() => p.parseAmount(s, 6));
 });
 
+test("amounts are read the way people write them", () => {
+  const money = { "5000": 5000, "5.000": 5000, "5,000": 5000, "5 000": 5000, "5\u202f000,50": 5000.5, "5.000,00": 5000, "5,000.00": 5000, "1.234.567,89": 1234567.89, "€5000": 5000, "$1,500.50": 1500.5, "0,5": 0.5, "0.125": 0.125, "12,5": 12.5, "1234,56": 1234.56, "": 0 };
+  for (const [text, want] of Object.entries(money)) assert.equal(p.toNumber(p.readAmount(text, 6), 6), want, text);
+  const btc = { "0,3": 0.3, "0.250": 0.25, "1,234": 1.234, ".5": 0.5, "0,00000001": 1e-8, "1.234,5": 1234.5 };
+  for (const [text, want] of Object.entries(btc)) assert.equal(p.toNumber(p.readAmount(text, 8), 8), want, text);
+  for (const s of ["-1", "1e6", "0x10", "abc", ".", ",", "1.2.3", "1,23.4", "12.34.567", "5000.00.00"]) assert.throws(() => p.readAmount(s, 8), undefined, s);
+  for (const units of [1n, 20_740_000n, 123_456_789n, 2_100_000_000_000n]) assert.equal(p.readAmount(p.toDecimal(units, 8), 8), units);
+});
+
+test("the way back to a safer loan is enough, and no more than enough", () => {
+  const b = at(USDC), debt = 8_348_000_000n, h = { debt, collateral: 20_740_000n };
+  const { add, repay } = p.backTo(h, 50, b.price);
+  assert.ok(add > 0n && repay > 0n);
+  near(p.loanToValue(debt, h.collateral + add, b.price), 0.5, 1e-6);
+  near(p.loanToValue(debt - repay, h.collateral, b.price), 0.5, 1e-6);
+  assert.ok(p.loanToValue(debt, h.collateral + add, b.price) <= 0.5 && p.loanToValue(debt - repay, h.collateral, b.price) <= 0.5 + 1e-9);
+  assert.deepEqual(p.backTo({ debt, collateral: 10n ** 9n }, 50, b.price), { add: 0n, repay: 0n });
+});
+
+test("past odds are read for the size asked about, or the next one up", () => {
+  const history = load("./webapp/history.json");
+  assert.deepEqual(p.pastOdds(history, USDC, 50), history.BTC[50]);
+  assert.deepEqual(p.pastOdds(history, USDC, 50.05), history.BTC[50]); // what rounding up the collateral does to a 50% loan
+  assert.deepEqual(p.pastOdds(history, USDC, 51), history.BTC[55]);
+  assert.deepEqual(p.pastOdds(history, BTC, 3), history.USDC[10]);
+  assert.deepEqual(p.pastOdds(history, EURC, 77), history.BTC[75]);
+  for (const side of ["BTC", "USDC"]) for (const [, row] of Object.entries(history[side])) assert.ok(row[0] <= row[1] && row[1] <= row[2]);
+  near(history.BTC[50][1], 0.11, 0.02);
+});
+
 test("the rate model gives the contract's own answers", () => {
   // borrowRateView averages the drift since the last touch, by Simpson's rule.
   for (const m of cfg.markets) {
@@ -185,7 +215,7 @@ test("health reaches 1 exactly where the contract allows liquidation", () => {
 test("borrowing signs exact approvals, in order, only to the caller", () => {
   const steps = p.planBorrow(cfg, USDC, 20_740_000n, 5_000_000_000n, WHO, 0n);
   assert.deepEqual(steps.map((s) => s.say), [
-    "Let the pool take 0.2074 cbBTC",
+    "Allow Morpho to move 0.2074 cbBTC, this once",
     "Put in 0.2074 cbBTC as collateral",
     "Borrow 5000 USDC",
   ]);

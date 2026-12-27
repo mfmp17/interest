@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://interest.fred.cash/sitemap.xml

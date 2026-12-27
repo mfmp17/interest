@@ -17,6 +17,8 @@ Without `SHA256SUMS`, `fred.cash update` and the installer both stop and install
 
 ## 2. Deploy the site
 
+Merge to `main` first, and wait for the tests on GitHub to pass. The About page says the code is public and tested.
+
 ```bash
 ./sync-app.sh
 cd site
@@ -29,7 +31,7 @@ The `site` project serves two things, chosen by hostname in `site/vercel.json`:
 | Host | Serves |
 |---|---|
 | `get.fred.cash` | the installer |
-| any other host on the project | the app |
+| any other host on the project | the app, at `/`, and its pages at `/how`, `/risks`, `/check` and `/about` |
 
 Vercel serves a file before it looks at rewrites, so never add `site/public/index.html`: `curl get.fred.cash | bash` would run a web page. A test in `site/api` guards this.
 
@@ -59,4 +61,5 @@ curl -sI https://interest.fred.cash | grep -i content-security-policy
 
 - **The app says it can't reach Base.** Public endpoints rate-limit. Add a dedicated one to `rpc` in `cli/webapp/markets.json` and to `connect-src` in `site/vercel.json`. A test fails if you change one and not the other. A key in a public page can be read by anyone, so restrict it to your domain with the provider.
 - **`interest doctor` says a market doesn't match.** Don't sign anything. The pinned addresses and the chain disagree, and one of them has been changed.
+- **A new file isn't found online, though it works locally.** Every file the app needs has to match a rule in `site/vercel.json`. A test in `site/api` checks that.
 - **The site has to come down.** `vercel rollback`. Loans aren't affected: they live in Morpho's contracts, and people can manage them at app.morpho.org or with the command.
