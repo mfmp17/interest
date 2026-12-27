@@ -65,7 +65,8 @@ function tidyUp(units, token) {
 const readings = { ok: false, failed: false };
 
 /** Reads everything on screen. True if it worked. */
-async function refresh() {
+async function refresh(again = true) {
+  const began = Date.now();
   const who = state.wallet?.account;
   const look = state.look;
   const calls = [{ to: cfg.multicall, data: p.read.timestamp() }, { to: cfg.multicall, data: p.read.block() }];
@@ -105,6 +106,8 @@ async function refresh() {
     if (look) look.positions = seen; // if they've moved on to another address, nobody reads this one
     Object.assign(readings, { ok: true, failed: false });
   } catch {
+    // One bad answer isn't news, so it asks again before saying so. If Base was slow to fail, they've waited long enough.
+    if (again && Date.now() - began < 3000) return pause(500).then(() => refresh(false));
     readings.failed = true;
   }
   render();
